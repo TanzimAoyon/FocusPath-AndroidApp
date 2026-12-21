@@ -1,5 +1,5 @@
 name: focuspath_android_app
-description: "A new Flutter project."
+description: "FocusPath — Goal roadmaps, distraction-free focus sessions, and Co-Op study accountability."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -35,6 +35,15 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.18.5
+  dio: ^5.11.1
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.6
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  wakelock_plus: ^1.8.2
+  google_fonts: ^9.0.0
 
 dev_dependencies:
   flutter_test:
