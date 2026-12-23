@@ -3,6 +3,29 @@
 ///
 /// Mentor Mode fields (`is_mentor`, `skills`, mentorship requests) are
 /// intentionally excluded.
+int _safePartnerInt(dynamic value, {int fallback = 0, int? min}) {
+  int? parsed;
+  if (value is num) {
+    parsed = value.toInt();
+  } else if (value is String) {
+    final trimmed = value.trim();
+    parsed = int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+  }
+  var result = parsed ?? fallback;
+  if (min != null && result < min) result = min;
+  return result;
+}
+
+Map<String, dynamic>? _asPartnerMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return {
+      for (final entry in value.entries) entry.key.toString(): entry.value,
+    };
+  }
+  return null;
+}
+
 class PartnerProfile {
   const PartnerProfile({
     required this.userId,
@@ -46,13 +69,17 @@ class PartnerActivityStats {
   factory PartnerActivityStats.fromJson(Map<String, dynamic> json) {
     final rawDays = json['daily_activity'];
     return PartnerActivityStats(
-      weeklyXp: (json['weekly_xp'] as num?)?.toInt() ?? 0,
-      activeDays: (json['active_days'] as num?)?.toInt() ?? 0,
+      weeklyXp: _safePartnerInt(json['weekly_xp'], min: 0),
+      activeDays: _safePartnerInt(json['active_days'], min: 0),
       dailyActivity: rawDays is List
-          ? rawDays.map((e) => e.toString()).toList()
+          ? rawDays
+              .where((e) => e != null)
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList()
           : const [],
-      xp: (json['xp'] as num?)?.toInt() ?? 0,
-      streak: (json['streak'] as num?)?.toInt() ?? 0,
+      xp: _safePartnerInt(json['xp'], min: 0),
+      streak: _safePartnerInt(json['streak'], min: 0),
     );
   }
 
@@ -86,32 +113,18 @@ class PartnerInvitation {
   });
 
   factory PartnerInvitation.fromJson(Map<String, dynamic> json) {
-    final partnerJson = json['partner'];
-    final senderJson = json['sender'];
-    final receiverJson = json['receiver'];
-    final yourActJson = json['your_activity'];
-    final partnerActJson = json['partner_activity'];
+    final partnerJson = _asPartnerMap(json['partner']);
+    final senderJson = _asPartnerMap(json['sender']);
+    final receiverJson = _asPartnerMap(json['receiver']);
+    final yourActJson = _asPartnerMap(json['your_activity']);
+    final partnerActJson = _asPartnerMap(json['partner_activity']);
 
-    final senderName = (senderJson is Map<String, dynamic>
-            ? senderJson['name']
-            : null) ??
-        json['sender_name'] ??
-        '';
-    final senderUsername = (senderJson is Map<String, dynamic>
-            ? senderJson['username']
-            : null) ??
-        json['sender_username'] ??
-        '';
-    final receiverName = (receiverJson is Map<String, dynamic>
-            ? receiverJson['name']
-            : null) ??
-        json['receiver_name'] ??
-        '';
-    final receiverUsername = (receiverJson is Map<String, dynamic>
-            ? receiverJson['username']
-            : null) ??
-        json['receiver_username'] ??
-        '';
+    final senderName = senderJson?['name'] ?? json['sender_name'] ?? '';
+    final senderUsername =
+        senderJson?['username'] ?? json['sender_username'] ?? '';
+    final receiverName = receiverJson?['name'] ?? json['receiver_name'] ?? '';
+    final receiverUsername =
+        receiverJson?['username'] ?? json['receiver_username'] ?? '';
 
     return PartnerInvitation(
       id: (json['partnership_id'] ?? json['id'] ?? '').toString(),
@@ -121,7 +134,7 @@ class PartnerInvitation {
       senderId: (json['sender_id'] ?? '').toString(),
       receiverId: (json['receiver_id'] ?? '').toString(),
       status: (json['status'] ?? 'pending').toString(),
-      partner: partnerJson is Map<String, dynamic>
+      partner: partnerJson != null
           ? PartnerProfile.fromJson(partnerJson)
           : PartnerProfile(
               userId: (json['sender_id'] ?? '').toString(),
@@ -134,13 +147,13 @@ class PartnerInvitation {
       senderUsername: senderUsername.toString(),
       receiverName: receiverName.toString(),
       receiverUsername: receiverUsername.toString(),
-      sharedWeeklyXp: (json['shared_weekly_xp'] as num?)?.toInt() ?? 0,
-      partnerXp: (json['partner_xp'] as num?)?.toInt() ?? 0,
-      partnerStreak: (json['partner_streak'] as num?)?.toInt() ?? 0,
-      yourActivity: yourActJson is Map<String, dynamic>
+      sharedWeeklyXp: _safePartnerInt(json['shared_weekly_xp'], min: 0),
+      partnerXp: _safePartnerInt(json['partner_xp'], min: 0),
+      partnerStreak: _safePartnerInt(json['partner_streak'], min: 0),
+      yourActivity: yourActJson != null
           ? PartnerActivityStats.fromJson(yourActJson)
           : const PartnerActivityStats(),
-      partnerActivity: partnerActJson is Map<String, dynamic>
+      partnerActivity: partnerActJson != null
           ? PartnerActivityStats.fromJson(partnerActJson)
           : const PartnerActivityStats(),
       createdAt: json['created_at']?.toString(),
@@ -182,7 +195,7 @@ class PartnerInteraction {
   });
 
   factory PartnerInteraction.fromJson(Map<String, dynamic> json) {
-    final senderJson = json['sender'];
+    final senderJson = _asPartnerMap(json['sender']);
     return PartnerInteraction(
       id: (json['id'] ?? '').toString(),
       partnershipId: (json['partnership_id'] ?? '').toString(),
@@ -190,12 +203,10 @@ class PartnerInteraction {
       receiverId: (json['receiver_id'] ?? '').toString(),
       type: (json['type'] ?? 'nudge').toString(),
       message: (json['message'] ?? '').toString(),
-      xpAmount: (json['xp_amount'] as num?)?.toInt() ?? 0,
+      xpAmount: _safePartnerInt(json['xp_amount'], min: 0),
       isRead: json['is_read'] == true,
       createdAt: json['created_at']?.toString(),
-      sender: senderJson is Map<String, dynamic>
-          ? PartnerProfile.fromJson(senderJson)
-          : null,
+      sender: senderJson != null ? PartnerProfile.fromJson(senderJson) : null,
     );
   }
 
@@ -226,18 +237,21 @@ class PartnerOverviewData {
     return PartnerOverviewData(
       incoming: rawIncoming is List
           ? rawIncoming
+              .map(_asPartnerMap)
               .whereType<Map<String, dynamic>>()
               .map(PartnerInvitation.fromJson)
               .toList()
           : const [],
       active: rawActive is List
           ? rawActive
+              .map(_asPartnerMap)
               .whereType<Map<String, dynamic>>()
               .map(PartnerInvitation.fromJson)
               .toList()
           : const [],
       interactions: rawInteractions is List
           ? rawInteractions
+              .map(_asPartnerMap)
               .whereType<Map<String, dynamic>>()
               .map(PartnerInteraction.fromJson)
               .toList()

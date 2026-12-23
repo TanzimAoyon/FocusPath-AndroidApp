@@ -26,6 +26,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   String _cadence = 'daily';
   String? _selectedGoalId;
   bool _goalInitialized = false;
+  bool _saving = false;
   String _filter = 'today';
 
   static const _durations = [10, 15, 25, 40, 50, 60, 90];
@@ -97,6 +98,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   }
 
   Future<void> _createPractice() async {
+    if (_saving) return;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -105,26 +107,31 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       return;
     }
 
-    await ref.read(authControllerProvider.notifier).createPractice(
-          title: title,
-          priority: _preset.isNotEmpty ? _preset : 'medium',
-          date: _date,
-          time: _time,
-          duration: _duration,
-          cadence: _cadence,
-          plan: _planController.text.trim(),
-          goalId: _selectedGoalId,
-        );
-    if (!mounted) return;
-    _titleController.clear();
-    _planController.clear();
-    setState(() {
-      _preset = '';
-      _time = '';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Practice session saved.')),
-    );
+    setState(() => _saving = true);
+    try {
+      await ref.read(authControllerProvider.notifier).createPractice(
+            title: title,
+            priority: _preset.isNotEmpty ? _preset : 'medium',
+            date: _date,
+            time: _time,
+            duration: _duration,
+            cadence: _cadence,
+            plan: _planController.text.trim(),
+            goalId: _selectedGoalId,
+          );
+      if (!mounted) return;
+      _titleController.clear();
+      _planController.clear();
+      setState(() {
+        _preset = '';
+        _time = '';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Practice session saved.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _togglePractice(Map<String, dynamic> item, bool done) async {

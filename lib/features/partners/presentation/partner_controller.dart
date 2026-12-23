@@ -43,7 +43,21 @@ final partnerControllerProvider =
 
 class PartnerController extends Notifier<PartnerHubState> {
   @override
-  PartnerHubState build() => const PartnerHubState();
+  PartnerHubState build() {
+    ref.listen<(AuthStatus, String?)>(
+      authControllerProvider.select((s) => (s.status, s.account?.userId)),
+      (previous, next) {
+        if (next.$1 != AuthStatus.authenticated || previous?.$2 != next.$2) {
+          state = const PartnerHubState();
+        }
+      },
+    );
+    return const PartnerHubState();
+  }
+
+  void reset() {
+    state = const PartnerHubState();
+  }
 
   PartnerRepository get _repo => ref.read(partnerRepositoryProvider);
 

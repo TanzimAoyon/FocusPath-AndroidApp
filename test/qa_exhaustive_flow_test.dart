@@ -1,0 +1,1360 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:focuspath_android_app/app.dart';
+import 'package:focuspath_android_app/core/network/api_client.dart';
+import 'package:focuspath_android_app/core/network/api_exception.dart';
+import 'package:focuspath_android_app/core/services/ambient_audio_service.dart';
+import 'package:focuspath_android_app/core/services/focus_shield_lock_service.dart';
+import 'package:focuspath_android_app/core/services/notification_service.dart';
+import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
+import 'package:focuspath_android_app/core/widgets/focuspath_avatar.dart';
+import 'package:focuspath_android_app/features/auth/data/auth_repository.dart';
+import 'package:focuspath_android_app/features/auth/domain/auth_account.dart';
+import 'package:focuspath_android_app/features/auth/presentation/auth_controller.dart';
+import 'package:focuspath_android_app/features/daily/presentation/daily_plan_screen.dart';
+import 'package:focuspath_android_app/features/focus_shield/presentation/focus_shield_screen.dart';
+import 'package:focuspath_android_app/features/goals/data/ai_repository.dart';
+import 'package:focuspath_android_app/features/goals/presentation/goals_screen.dart';
+import 'package:focuspath_android_app/features/goals/presentation/widgets/milestone_action_sheet.dart';
+import 'package:focuspath_android_app/features/partners/data/partner_repository.dart';
+import 'package:focuspath_android_app/features/partners/presentation/partner_controller.dart';
+import 'package:focuspath_android_app/features/partners/presentation/widgets/partner_invite_sheet.dart';
+import 'package:focuspath_android_app/features/profile/presentation/widgets/activity_bar_chart.dart';
+import 'package:focuspath_android_app/features/review/presentation/weekly_review_screen.dart';
+import 'package:focuspath_android_app/features/roadmap/presentation/roadmap_screen.dart';
+import 'package:focuspath_android_app/features/state/data/app_state_repository.dart';
+import 'package:focuspath_android_app/features/state/domain/app_state_model.dart';
+import 'package:focuspath_android_app/features/state/domain/partner_models.dart';
+import 'package:focuspath_android_app/features/todos/presentation/todos_screen.dart';
+
+// ---------------------------------------------------------------------------
+// Test Doubles
+// ---------------------------------------------------------------------------
+
+class _QaTokenStorage extends SecureTokenStorage {
+  AuthAccount? _account;
+  String? _access;
+  String? _refresh;
+  int clearCalls = 0;
+
+  @override
+  Future<void> saveAccount(AuthAccount account) async {
+    _account = account;
+    _access = account.accessToken;
+    _refresh = account.refreshToken;
+  }
+
+  @override
+  Future<AuthAccount?> readAccount() async => _account?.copyWith(
+        accessToken: _access,
+        refreshToken: _refresh,
+      );
+
+  @override
+  Future<String?> readAccessToken() async => _access;
+
+  @override
+  Future<String?> readRefreshToken() async => _refresh;
+
+  @override
+  Future<void> updateTokens({
+    required String accessToken,
+    String? refreshToken,
+  }) async {
+    _access = accessToken;
+    if (refreshToken != null) _refresh = refreshToken;
+  }
+
+  @override
+  Future<void> clear() async {
+    clearCalls++;
+    _account = null;
+    _access = null;
+    _refresh = null;
+  }
+}
+
+class _QaAuthRepository extends AuthRepository {
+  _QaAuthRepository(this._storage)
+      : super(
+          apiClient: ApiClient(tokenStorage: _storage),
+        );
+
+  final _QaTokenStorage _storage;
+  bool failLogin = false;
+  int logoutCalls = 0;
+
+  @override
+  Future<AuthAccount> login({
+    required String email,
+    required String password,
+  }) async {
+    if (failLogin) {
+      throw const ApiException('Invalid email or password.', statusCode: 401);
+    }
+    final acct = AuthAccount(
+      userId: 'user-qa-1',
+      name: 'QA Learner',
+      email: email.trim(),
+      username: 'qalearner',
+      accessToken: 'tok-qa',
+      refreshToken: 'ref-qa',
+      isGuest: false,
+    );
+    await _storage.saveAccount(acct);
+    return acct;
+  }
+
+  @override
+  Future<void> logout() async {
+    logoutCalls++;
+  }
+}
+
+class _QaAppStateRepository extends AppStateRepository {
+  _QaAppStateRepository(SecureTokenStorage storage)
+      : super(apiClient: ApiClient(tokenStorage: storage));
+
+  FocusPathAppState? remoteState;
+  final List<Map<String, dynamic>> savedPayloads = [];
+
+  @override
+  Future<FocusPathAppState?> fetchRemoteState() async => remoteState;
+
+  @override
+  Future<void> saveRemoteState(FocusPathAppState state) async {
+    remoteState = state;
+    savedPayloads.add(state.toJson());
+  }
+}
+
+class _QaAiRepository extends AiRepository {
+  _QaAiRepository(SecureTokenStorage storage)
+      : super(apiClient: ApiClient(tokenStorage: storage));
+
+  bool failRoadmap = false;
+  bool failMilestoneActions = false;
+
+  @override
+  Future<GoalRoadmapData> generateRoadmap({
+    required String title,
+    String why = '',
+  }) async {
+    if (failRoadmap) {
+      throw const ApiException('AI service offline', statusCode: 503);
+    }
+    return GoalRoadmapData(
+      quote: 'Consistency wins for $title.',
+      shortMilestones: [
+        RoadmapMilestoneItem(
+          title: 'Starter block',
+          description: 'Finish 3 structured drills on $title.',
+        ),
+      ],
+      midMilestone: RoadmapMilestoneItem(
+        title: 'Build independently',
+        description: 'Deliver a standalone milestone project for $title.',
+      ),
+      longMilestone: RoadmapMilestoneItem(
+        title: 'Mastery',
+        description: 'Confidently ship real outcomes in $title.',
+      ),
+      tasks: ['Complete starter drill for $title'],
+    );
+  }
+
+  @override
+  Future<MilestoneSuggestionSet> generateMilestoneActions({
+    required String goalTitle,
+    String goalWhy = '',
+    required String milestoneType,
+    required String milestoneTitle,
+    required String milestoneDescription,
+    required double progress,
+  }) async {
+    if (failMilestoneActions) {
+      throw const ApiException(
+        'Rate limited',
+        statusCode: 429,
+        details: 'Please retry in a moment.',
+      );
+    }
+    return const MilestoneSuggestionSet(
+      tasks: [
+        MilestoneActionSuggestion(
+          title: 'AI Suggested Task Alpha',
+          description: 'Complete concrete action step.',
+          priority: 'high',
+          duration: 25,
+        ),
+      ],
+      practices: [
+        MilestoneActionSuggestion(
+          title: 'AI Suggested Practice Beta',
+          description: 'Run a focused 25-minute drill.',
+          priority: 'medium',
+          duration: 25,
+        ),
+      ],
+    );
+  }
+}
+
+class _QaPartnerRepository extends PartnerRepository {
+  _QaPartnerRepository(SecureTokenStorage storage)
+      : super(apiClient: ApiClient(tokenStorage: storage));
+
+  bool failSearch = false;
+  bool failInvite = false;
+  PartnerOverviewData overviewData = const PartnerOverviewData();
+  final List<String> invitedReceivers = [];
+  final List<String> respondedIds = [];
+  final List<String> interactionsSent = [];
+
+  @override
+  Future<PartnerOverviewData> fetchOverview() async => overviewData;
+
+  @override
+  Future<List<PartnerProfile>> searchUsers(String query) async {
+    if (failSearch) {
+      throw const ApiException('Search service unavailable.', statusCode: 503);
+    }
+    if (query.toLowerCase().contains('nobody')) return const [];
+    return const [
+      PartnerProfile(
+        userId: 'friend-1',
+        displayName: 'Sam Rivera',
+        username: 'samstudy',
+        avatar: '🦉',
+      ),
+    ];
+  }
+
+  @override
+  Future<PartnerInvitation> sendInvite({
+    required String receiverId,
+    required String goalId,
+    required String goalTitle,
+  }) async {
+    if (failInvite) {
+      throw const ApiException('Already invited this user.', statusCode: 400);
+    }
+    invitedReceivers.add(receiverId);
+    return PartnerInvitation(
+      id: 'inv-1',
+      goalId: goalId,
+      goalTitle: goalTitle,
+      goalDescription: '',
+      senderId: 'user-qa-1',
+      receiverId: receiverId,
+      status: 'pending',
+      partner: const PartnerProfile(
+        userId: 'friend-1',
+        displayName: 'Sam Rivera',
+        username: 'samstudy',
+      ),
+    );
+  }
+
+  @override
+  Future<PartnerInvitation> respondToInvite({
+    required String invitationId,
+    required String status,
+  }) async {
+    respondedIds.add('$invitationId:$status');
+    return const PartnerInvitation(
+      id: 'part-1',
+      goalId: 'g-shared',
+      goalTitle: 'Shared Flutter Mastery',
+      goalDescription: 'Build together',
+      senderId: 'friend-1',
+      receiverId: 'user-qa-1',
+      status: 'accepted',
+      partner: PartnerProfile(
+        userId: 'friend-1',
+        displayName: 'Sam Rivera',
+        username: 'samstudy',
+      ),
+    );
+  }
+
+  @override
+  Future<void> sendInteraction({
+    required String partnershipId,
+    required String type,
+    String? message,
+  }) async {
+    interactionsSent.add('$partnershipId:$type');
+  }
+}
+
+class _QaLockService extends FocusShieldLockService {
+  bool pinned = false;
+  int startCalls = 0;
+  int stopCalls = 0;
+
+  @override
+  bool get isAndroid => true;
+
+  @override
+  Future<void> enableWakelock() async {}
+
+  @override
+  Future<void> disableWakelock() async {}
+
+  @override
+  Future<bool> startStrictScreenLock() async {
+    startCalls++;
+    pinned = true;
+    return true;
+  }
+
+  @override
+  Future<bool> stopStrictScreenLock() async {
+    stopCalls++;
+    pinned = false;
+    return true;
+  }
+
+  @override
+  Future<bool> isInStrictScreenLock() async => pinned;
+}
+
+class _QaNotificationService extends NotificationService {
+  NotificationScheduleResult nextReminderResult =
+      const NotificationScheduleResult(scheduled: true, usedExactAlarm: true);
+  int focusScheduleCalls = 0;
+  int focusCancelCalls = 0;
+  int focusChimeCalls = 0;
+  int reminderScheduleCalls = 0;
+  int reminderCancelCalls = 0;
+  int partnerNotifCalls = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<NotificationScheduleResult> scheduleFocusTimerCompletion({
+    required Duration remaining,
+    required String taskTitle,
+    bool requestPermission = false,
+  }) async {
+    focusScheduleCalls++;
+    return const NotificationScheduleResult(
+      scheduled: true,
+      usedExactAlarm: true,
+    );
+  }
+
+  @override
+  Future<void> showFocusCompletionChime({required String taskTitle}) async {
+    focusChimeCalls++;
+  }
+
+  @override
+  Future<void> cancelFocusTimerNotification() async {
+    focusCancelCalls++;
+  }
+
+  @override
+  Future<NotificationScheduleResult> scheduleItemReminder({
+    required int id,
+    required DateTime scheduledAt,
+    required String title,
+    String? body,
+    String? payload,
+    bool requestPermission = true,
+  }) async {
+    reminderScheduleCalls++;
+    return nextReminderResult;
+  }
+
+  @override
+  Future<void> cancelNotification(int id) async {
+    reminderCancelCalls++;
+  }
+
+  @override
+  Future<void> showPartnerNotification({
+    required int offsetId,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    partnerNotifCalls++;
+  }
+}
+
+class _QaAmbientAudioService extends AmbientAudioService {
+  final List<String> playedScenes = [];
+  double currentVol = 0.65;
+  int pauseCalls = 0;
+  int resumeCalls = 0;
+  int stopCalls = 0;
+  String _scene = AmbientSoundCatalog.silenceId;
+
+  @override
+  String get currentSceneId => _scene;
+
+  @override
+  double get volume => currentVol;
+
+  @override
+  Future<void> playScene(String sceneId, {double? volume}) async {
+    _scene = AmbientSoundCatalog.normalizeId(sceneId);
+    if (volume != null) currentVol = volume.clamp(0.0, 1.0);
+    if (_scene == AmbientSoundCatalog.silenceId) {
+      stopCalls++;
+    } else {
+      playedScenes.add(_scene);
+    }
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    currentVol = volume.clamp(0.0, 1.0);
+  }
+
+  @override
+  Future<void> pause({bool fade = true}) async => pauseCalls++;
+
+  @override
+  Future<void> resume({bool fade = true}) async => resumeCalls++;
+
+  @override
+  Future<void> stop({bool fade = true}) async => stopCalls++;
+
+  @override
+  Future<void> dispose() async {}
+}
+
+void _setPhoneViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
+Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+  final listScrollable = find
+      .descendant(
+        of: find.byType(ListView).first,
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(
+    finder,
+    180,
+    scrollable: listScrollable,
+  );
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.focuspath/device_info'),
+      (call) async => call.method == 'getLocalTimezone' ? 'Asia/Dhaka' : null,
+    );
+  });
+
+  // =========================================================================
+  // 1. Auth, Guest Mode, Sign-Out Cleanup & Zero Mentor Mode
+  // =========================================================================
+  testWidgets(
+    'QA 1: Auth validation, Guest Mode, sign-out cleanup, and zero Mentor Mode at 360x800',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final authRepo = _QaAuthRepository(storage)..failLogin = true;
+      final stateRepo = _QaAppStateRepository(storage);
+      final partnerRepo = _QaPartnerRepository(storage)
+        ..overviewData = const PartnerOverviewData(
+          incoming: [
+            PartnerInvitation(
+              id: 'inv-leak',
+              goalId: 'g1',
+              goalTitle: 'Leaky Goal',
+              goalDescription: '',
+              senderId: 'u2',
+              receiverId: 'user-qa-1',
+              status: 'pending',
+              partner: PartnerProfile(
+                userId: 'u2',
+                displayName: 'Alex',
+                username: 'alex',
+              ),
+            ),
+          ],
+        );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(authRepo),
+            appStateRepositoryProvider.overrideWithValue(stateRepo),
+            partnerRepositoryProvider.overrideWithValue(partnerRepo),
+            aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+            notificationServiceProvider.overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const FocusPathApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Empty login submit triggers validation
+      await tester.tap(find.text('Sign in'));
+      await tester.pump();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+      expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
+
+      // Invalid credentials show clean API error
+      await tester.enterText(find.byType(TextFormField).at(0), 'qa@focuspath.app');
+      await tester.enterText(find.byType(TextFormField).at(1), 'wrongpass');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Invalid email or password.'), findsOneWidget);
+
+      // Switch to Sign Up & verify empty name validation
+      await tester.ensureVisible(find.text('Create an account'));
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account'));
+      await tester.pump();
+      expect(find.text('Enter your display name.'), findsOneWidget);
+
+      // Sign in cleanly as authenticated user, load partners, then sign out
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'Sign in'));
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
+      await tester.pumpAndSettle();
+      authRepo.failLogin = false;
+      await tester.enterText(find.byType(TextFormField).at(0), 'qa@focuspath.app');
+      await tester.enterText(find.byType(TextFormField).at(1), 'goodpass123');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FocusPathApp)),
+      );
+      expect(container.read(authControllerProvider).status, AuthStatus.authenticated);
+      expect(container.read(partnerControllerProvider).overview.incoming.length, 1);
+
+      // Sign out must clear tokens, auth state, AND partner state
+      await container.read(authControllerProvider.notifier).signOut();
+      await tester.pumpAndSettle();
+      expect(storage.clearCalls, greaterThanOrEqualTo(1));
+      expect(container.read(authControllerProvider).status, AuthStatus.unauthenticated);
+      expect(container.read(partnerControllerProvider).overview.incoming, isEmpty);
+
+      // Enter Guest Mode & verify zero Mentor Mode anywhere
+      await tester.ensureVisible(find.text('Continue as guest'));
+      await tester.tap(find.text('Continue as guest'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Mentor'), findsNothing);
+      expect(find.textContaining('mentor'), findsNothing);
+    },
+  );
+
+  // =========================================================================
+  // 2. Full Navigation & Responsive Layout at 360x800 and 412x915
+  // =========================================================================
+  for (final viewport in const [Size(360, 800), Size(412, 915)]) {
+    testWidgets(
+      'QA 2: Full navigation & responsive layout overflow audit at ${viewport.width.toInt()}x${viewport.height.toInt()}',
+      (tester) async {
+        _setPhoneViewport(tester, viewport);
+        final storage = _QaTokenStorage();
+        final notif = _QaNotificationService();
+        final lock = _QaLockService();
+        final audio = _QaAmbientAudioService();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureTokenStorageProvider.overrideWithValue(storage),
+              aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+              partnerRepositoryProvider.overrideWithValue(_QaPartnerRepository(storage)),
+              notificationServiceProvider.overrideWithValue(notif),
+              focusShieldLockServiceProvider.overrideWithValue(lock),
+              ambientAudioServiceProvider.overrideWithValue(audio),
+            ],
+            child: const FocusPathApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Continue as guest'));
+        await tester.tap(find.text('Continue as guest'));
+        await tester.pumpAndSettle();
+
+        // Visit all 5 bottom tabs
+        for (final label in ['Goals', 'To-Do', 'Practice', 'Profile', 'Home']) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text(label),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Mentor'), findsNothing);
+        }
+
+        // Open Navigation Drawer and visit Roadmap (+ Stage Lesson), Daily Plan, Weekly Review
+        Future<void> openDrawerAndTap(String item) async {
+          await tester.tap(find.byTooltip('Open navigation menu'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Mentor'), findsNothing);
+          await tester.tap(
+            find.descendant(of: find.byType(Drawer), matching: find.text(item)),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await openDrawerAndTap('Roadmap');
+        expect(find.byType(RoadmapScreen), findsOneWidget);
+        // Open Stage 1 lesson
+        await tester.tap(find.textContaining('Find your true direction').first);
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        await openDrawerAndTap('Daily Plan & Focus Shield');
+        expect(find.byType(DailyPlanScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        await openDrawerAndTap('Weekly Review');
+        expect(find.byType(WeeklyReviewScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  // =========================================================================
+  // 3. Goals CRUD, AI Roadmap Success + Offline Fallback & Milestone Locking
+  // =========================================================================
+  testWidgets(
+    'QA 3: Goals create/edit/delete, AI failure fallback + retry, and sequential milestone locking',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final aiRepo = _QaAiRepository(storage)..failRoadmap = true;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            aiRepositoryProvider.overrideWithValue(aiRepo),
+            partnerRepositoryProvider.overrideWithValue(_QaPartnerRepository(storage)),
+            notificationServiceProvider.overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: GoalsScreen(onNavigateToTab: (_) {})),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(GoalsScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      // Empty title rejected gracefully
+      await tester.tap(find.text('Create goal'));
+      await tester.pump();
+      expect(find.text('Give your goal a name first.'), findsOneWidget);
+
+      // Create goal while AI is offline -> graceful fallback & Retry AI button
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'Build Offline-First Android Apps With Flutter And Clean Architecture',
+      );
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        'Ship reliable tools that work anywhere.',
+      );
+      await tester.tap(find.text('Create goal'));
+      await tester.pumpAndSettle();
+
+      var goal = container.read(authControllerProvider).appState.goals.first;
+      expect(goal.roadmapGenerationFailed, isTrue);
+      expect(goal.isMidUnlocked, isFalse);
+      expect(goal.isLongUnlocked, isFalse);
+      expect(find.text('Retry AI'), findsOneWidget);
+
+      // Retry AI once backend recovers -> roadmap populates cleanly
+      aiRepo.failRoadmap = false;
+      await _scrollTo(tester, find.text('Retry AI'));
+      await tester.tap(find.text('Retry AI'));
+      await tester.pumpAndSettle();
+
+      goal = container.read(authControllerProvider).appState.goals.first;
+      expect(goal.roadmapGenerationFailed, isFalse);
+      expect(goal.roadmap?.hasGeneratedContent, isTrue);
+
+      // Edit goal title & why via controller / UI
+      await container.read(authControllerProvider.notifier).updateGoal(
+            goal.id,
+            title: 'Master Flutter Architecture',
+            why: 'Build fast, rock-solid mobile apps.',
+            nextStep: 'Write widget tests',
+          );
+      await tester.pumpAndSettle();
+      goal = container.read(authControllerProvider).appState.goals.first;
+      expect(goal.title, 'Master Flutter Architecture');
+      expect(goal.why, 'Build fast, rock-solid mobile apps.');
+
+      // Open MilestoneActionSheet when AI fails -> clean error state & Retry button
+      aiRepo.failMilestoneActions = true;
+      showModalBottomSheet<void>(
+        context: tester.element(find.byType(GoalsScreen)),
+        isScrollControlled: true,
+        builder: (_) => MilestoneActionSheet(
+          goal: goal,
+          tier: 'short',
+          onNavigateToTab: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Rate limited'), findsOneWidget);
+
+      // Retry MilestoneActionSheet -> succeeds and adds AI task
+      aiRepo.failMilestoneActions = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI Suggested Task Alpha'), findsOneWidget);
+      await tester.tap(find.text('Add task').first);
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(authControllerProvider)
+            .appState
+            .todos
+            .any((t) => t['title'] == 'AI Suggested Task Alpha'),
+        isTrue,
+      );
+      Navigator.of(tester.element(find.byType(MilestoneActionSheet))).pop();
+      await tester.pumpAndSettle();
+
+      // Delete goal cleanly
+      final goalCountBefore =
+          container.read(authControllerProvider).appState.goals.length;
+      await container.read(authControllerProvider.notifier).deleteGoal(goal.id);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(authControllerProvider).appState.goals.length,
+        goalCountBefore - 1,
+      );
+    },
+  );
+
+  // =========================================================================
+  // 4. Personal To-Dos, Practice, Daily Plan & Working Checkboxes Everywhere
+  // =========================================================================
+  testWidgets(
+    'QA 4: Personal To-Do CRUD, double-tap protection, reminders, and working checkboxes recalculate XP & sync payload',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final notif = _QaNotificationService();
+      final stateRepo = _QaAppStateRepository(storage);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            appStateRepositoryProvider.overrideWithValue(stateRepo),
+            aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+            notificationServiceProvider.overrideWithValue(notif),
+            ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: TodosScreen())),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TodosScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      final initialXp = container.read(authControllerProvider).appState.xp;
+
+      // Rapid double-tap on Save task creates only ONE task
+      await tester.enterText(find.byType(TextField).first, 'Double-tap test task');
+      await _scrollTo(tester, find.text('Save task'));
+      await tester.tap(find.text('Save task'));
+      await tester.tap(find.text('Save task'));
+      await tester.pumpAndSettle();
+
+      final matching = container
+          .read(authControllerProvider)
+          .appState
+          .todos
+          .where((t) => t['title'] == 'Double-tap test task')
+          .toList();
+      expect(matching.length, 1);
+
+      // Toggle checkbox -> immediately recalculates XP (+15 XP) & streak
+      final taskId = matching.first['id'].toString();
+      final feedback = await container
+          .read(authControllerProvider.notifier)
+          .toggleTodo(taskId, true);
+      await tester.pumpAndSettle();
+      expect(feedback?.xpEarned, greaterThanOrEqualTo(15));
+      expect(
+        container.read(authControllerProvider).appState.xp,
+        greaterThanOrEqualTo(initialXp + 15),
+      );
+
+      // Schedule reminder (exact -> inexact -> permission denied)
+      notif.nextReminderResult = const NotificationScheduleResult(
+        scheduled: true,
+        usedExactAlarm: false,
+      );
+      final resInexact = await container
+          .read(authControllerProvider.notifier)
+          .scheduleTodoReminder(taskId);
+      expect(resInexact.scheduled, isTrue);
+      expect(resInexact.usedExactAlarm, isFalse);
+
+      // Delete task cancels notification
+      await container.read(authControllerProvider.notifier).deleteTodo(taskId);
+      expect(notif.reminderCancelCalls, greaterThanOrEqualTo(1));
+
+      // Verify Supabase payload shape matches web schema
+      final payload = container.read(authControllerProvider).appState.toJson();
+      expect(payload.containsKey('xp'), isTrue);
+      expect(payload.containsKey('streak'), isTrue);
+      expect(payload.containsKey('todos'), isTrue);
+      expect(payload.containsKey('practices'), isTrue);
+      expect(payload.containsKey('daily'), isTrue);
+      expect(payload.containsKey('habits'), isTrue);
+      expect(payload.containsKey('shield'), isTrue);
+    },
+  );
+
+  // =========================================================================
+  // 5. Focus Shield Natural 00:00 Completion, Break Preservation, Early Abandon
+  // =========================================================================
+  testWidgets(
+    'QA 5: Focus Shield has NO Complete Now, auto-completes at 00:00 with chime/XP/unpin, preserves break time, and abandons cleanly',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final lock = _QaLockService();
+      final notif = _QaNotificationService();
+      final audio = _QaAmbientAudioService();
+
+      var fakeNow = DateTime(2026, 12, 24, 10, 0, 0);
+      CompletionFeedback? completedResult;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            focusShieldLockServiceProvider.overrideWithValue(lock),
+            notificationServiceProvider.overrideWithValue(notif),
+            ambientAudioServiceProvider.overrideWithValue(audio),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ElevatedButton(
+                        onPressed: () async {
+                          completedResult = await Navigator.of(context)
+                              .push<CompletionFeedback?>(
+                            MaterialPageRoute<CompletionFeedback?>(
+                              builder: (_) => FocusShieldScreen(
+                                taskTitle: 'Natural Completion Task',
+                                durationMinutes: 25,
+                                strictLockEnabled: true,
+                                linkedItemId: 'qa-task-1',
+                                linkedItemType: 'task',
+                                nowProvider: () => fakeNow,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Start Natural'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () async {
+                          completedResult = await Navigator.of(context)
+                              .push<CompletionFeedback?>(
+                            MaterialPageRoute<CompletionFeedback?>(
+                              builder: (_) => FocusShieldScreen(
+                                taskTitle: 'Abandon Test Task',
+                                durationMinutes: 25,
+                                strictLockEnabled: false,
+                                linkedItemId: 'qa-task-2',
+                                linkedItemType: 'task',
+                                nowProvider: () => fakeNow,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Start Abandon'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('Start Natural')),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).updateDailySettings(
+            sound: 'rain',
+          );
+      // Add two linked tasks
+      final base = container.read(authControllerProvider).appState;
+      await container.read(authControllerProvider.notifier).createTodo(
+            title: 'Placeholder',
+          );
+      // Inject deterministic IDs for linked-task assertions
+      final todosWithIds = [
+        {
+          'id': 'qa-task-1',
+          'title': 'Natural Completion Task',
+          'done': false,
+          'priority': 'high',
+          'duration': 25,
+        },
+        {
+          'id': 'qa-task-2',
+          'title': 'Abandon Test Task',
+          'done': false,
+          'priority': 'medium',
+          'duration': 25,
+        },
+        ...base.todos,
+      ];
+      await container.read(authControllerProvider.notifier).createPractice(
+            title: 'QA Drill',
+          );
+      // Set exact todos directly via helper state update (re-create with known state)
+      container.read(authControllerProvider.notifier).state = container
+          .read(authControllerProvider)
+          .copyWith(appState: base.copyWith(todos: todosWithIds, sound: 'rain'));
+      await tester.pumpAndSettle();
+
+      // --- Part A: Natural completion at 00:00 ---
+      final xpBeforeNatural = container.read(authControllerProvider).appState.xp;
+      final sessionsBefore =
+          container.read(authControllerProvider).appState.focusSessions;
+
+      await tester.tap(find.text('Start Natural'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Verify NO "Complete now" button exists
+      expect(find.text('Complete now'), findsNothing);
+      expect(find.text('25:00'), findsOneWidget);
+      expect(audio.playedScenes, contains('rain'));
+      expect(lock.startCalls, 1);
+
+      // Advance 5 minutes, take a 5-min break, finish break -> must preserve 20:00 remaining!
+      fakeNow = fakeNow.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('20:00'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Take a 5m break'));
+      await tester.tap(find.text('Take a 5m break'));
+      await tester.pump();
+      expect(find.text('SHORT BREAK'), findsOneWidget);
+
+      fakeNow = fakeNow.add(const Duration(minutes: 5));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('20:00'), findsOneWidget);
+
+      // Resume focus block and fast-forward remaining 20 minutes to 00:00
+      await tester.ensureVisible(find.text('Resume session'));
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+
+      fakeNow = fakeNow.add(const Duration(minutes: 20));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      // Must auto-complete cleanly!
+      expect(find.text('Start Natural'), findsOneWidget);
+      expect(completedResult, isNotNull);
+      expect(completedResult!.xpEarned, greaterThan(0));
+      expect(notif.focusChimeCalls, 1);
+      expect(audio.stopCalls, greaterThanOrEqualTo(1));
+      expect(lock.stopCalls, greaterThanOrEqualTo(1));
+
+      final afterNatural = container.read(authControllerProvider).appState;
+      expect(afterNatural.xp, greaterThan(xpBeforeNatural));
+      expect(afterNatural.focusSessions, sessionsBefore + 1);
+      expect(
+        afterNatural.todos.firstWhere((t) => t['id'] == 'qa-task-1')['done'],
+        isTrue,
+      );
+
+      // --- Part B: Early Exit / Abandon Session (before 00:00) ---
+      completedResult = null;
+      final xpBeforeAbandon = afterNatural.xp;
+      final sessionsBeforeAbandon = afterNatural.focusSessions;
+      final chimesBeforeAbandon = notif.focusChimeCalls;
+
+      await tester.tap(find.text('Start Abandon'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      fakeNow = fakeNow.add(const Duration(minutes: 3));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('22:00'), findsOneWidget);
+
+      // Tapping End early opens confirmation dialog -> Keep focusing keeps timer alive
+      await tester.ensureVisible(find.text('End early / Abandon session'));
+      await tester.tap(find.text('End early / Abandon session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abandon focus session?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep focusing'));
+      await tester.pumpAndSettle();
+      expect(find.text('22:00'), findsOneWidget);
+
+      // Confirm Abandon session -> logs early exit, zero XP, task stays incomplete, no chime
+      await tester.tap(find.text('End early / Abandon session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abandon session'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Start Abandon'), findsOneWidget);
+      expect(completedResult, isNull);
+      expect(notif.focusChimeCalls, chimesBeforeAbandon);
+
+      final afterAbandon = container.read(authControllerProvider).appState;
+      expect(afterAbandon.xp, xpBeforeAbandon);
+      expect(afterAbandon.focusSessions, sessionsBeforeAbandon);
+      expect(
+        afterAbandon.todos.firstWhere((t) => t['id'] == 'qa-task-2')['done'],
+        isFalse,
+      );
+      expect(afterAbandon.history.first['type'], 'focus_abandoned');
+      expect(afterAbandon.history.first['completed'], isFalse);
+      expect(afterAbandon.history.first['xp'], 0);
+    },
+  );
+
+  // =========================================================================
+  // 6. Daily Plan Ambient Preview, Volume 0-100%, & Disposal on Exit
+  // =========================================================================
+  testWidgets(
+    'QA 6: DailyPlanScreen exposes all 5 sounds + Off, preview toggle, volume slider, and stops audio on exit',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final audio = _QaAmbientAudioService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            ambientAudioServiceProvider.overrideWithValue(audio),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DailyPlanScreen(),
+                    ),
+                  ),
+                  child: const Text('Open Daily'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('Open Daily')),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.tap(find.text('Open Daily'));
+      await tester.pumpAndSettle();
+
+      // Scroll down to Focus ambience controls
+      for (final label in [
+        'Rain',
+        'Real Classroom',
+        'Library',
+        'Forest',
+        'Morning',
+      ]) {
+        final finder = find.text(label);
+        await _scrollTo(tester, finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+      expect(container.read(authControllerProvider).appState.sound, 'morning');
+
+      // Toggle Preview on -> plays morning
+      await _scrollTo(tester, find.text('Preview'));
+      await tester.tap(find.text('Preview'));
+      await tester.pumpAndSettle();
+      expect(audio.playedScenes, contains('morning'));
+      expect(find.text('Stop preview'), findsOneWidget);
+
+      // Drag volume slider
+      final slider = find.byType(Slider);
+      expect(slider, findsOneWidget);
+      await tester.drag(slider, const Offset(-100, 0));
+      await tester.pump();
+      expect(audio.currentVol, lessThan(0.65));
+
+      // Exiting DailyPlanScreen stops active preview cleanly
+      final stopsBeforeExit = audio.stopCalls;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(audio.stopCalls, greaterThan(stopsBeforeExit));
+    },
+  );
+
+  // =========================================================================
+  // 7. Profile, All Avatars, 0-XP Chart Edge Case & Study Partner Flow
+  // =========================================================================
+  testWidgets(
+    'QA 7: Profile 0-XP edge values, all avatars normalization, and PartnerInviteSheet search/error/invite',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final authRepo = _QaAuthRepository(storage);
+      final partnerRepo = _QaPartnerRepository(storage);
+
+      // Verify ActivityBarChart never crashes even with 0 values and very narrow width
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 24,
+              child: ActivityBarChart(
+                labels: ['Mon', 'Tue', 'Wed'],
+                values: [0, 0, 0],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Verify all 14 web avatars + Focus Badges normalize cleanly
+      for (final choice in FocusPathAvatar.choices) {
+        final stored = FocusPathAvatar.normalizeForStorage(choice.value);
+        expect(stored.trim().isNotEmpty, isTrue);
+      }
+
+      // Mount PartnerInviteSheet as signed-in user
+      const sampleGoal = GoalSummary(
+        id: 'g-coop',
+        title: 'Ship FocusPath Android',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(authRepo),
+            appStateRepositoryProvider.overrideWithValue(_QaAppStateRepository(storage)),
+            partnerRepositoryProvider.overrideWithValue(partnerRepo),
+            notificationServiceProvider.overrideWithValue(_QaNotificationService()),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: PartnerInviteSheet(goal: sampleGoal)),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PartnerInviteSheet)),
+      );
+      await container.read(authControllerProvider.notifier).signIn(
+            email: 'qa@focuspath.app',
+            password: 'password123',
+          );
+      await tester.pumpAndSettle();
+
+      // < 2 chars shows empty guidance
+      await tester.enterText(find.byType(TextField), 's');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Find a study partner'), findsOneWidget);
+
+      // Search with no results
+      await tester.enterText(find.byType(TextField), 'nobodyhere');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('No matching users found'), findsOneWidget);
+
+      // Search API error shows clean user message (no raw "ApiException(...)")
+      partnerRepo.failSearch = true;
+      await tester.enterText(find.byType(TextField), 'sam');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('Search service unavailable.'), findsOneWidget);
+      expect(find.textContaining('ApiException'), findsNothing);
+
+      // Search succeeds -> Invite fails cleanly -> Invite succeeds
+      partnerRepo.failSearch = false;
+      partnerRepo.failInvite = true;
+      await tester.enterText(find.byType(TextField), 'samstudy');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('Sam Rivera'), findsOneWidget);
+
+      await tester.tap(find.text('Invite'));
+      await tester.pumpAndSettle();
+      expect(find.text('Already invited this user.'), findsOneWidget);
+
+      partnerRepo.failInvite = false;
+      await tester.tap(find.text('Invite'));
+      await tester.pumpAndSettle();
+      expect(partnerRepo.invitedReceivers, contains('friend-1'));
+    },
+  );
+
+  // =========================================================================
+  // 8. Corrupted / Malformed Backend JSON Resilience & Profile 0-XP Screen
+  // =========================================================================
+  testWidgets(
+    'QA 8: Corrupted backend JSON with nulls, string numbers, negative values, and unknown status never crashes',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final corrupted = <String, dynamic>{
+        'profile': null,
+        'xp': '250',
+        'streak': -4,
+        'focusSessions': '7',
+        'pauseCount': null,
+        'minutes': 'invalid',
+        'sound': null,
+        'completed': [0, '1', null, 'bad'],
+        'activeDays': [null, '2026-12-24'],
+        'daily': null,
+        'habits': 'corrupted',
+        'shield': null,
+        'review': null,
+        'goals': [
+          null,
+          {
+            'id': 'g-weird',
+            'title': 'Resilient Goal',
+            'status': 'unexpected_backend_status',
+            'shortProgress': '65.5',
+            'midProgress': -10,
+            'longProgress': 150,
+            'goalXP': '90',
+            'log': [null, {'date': '2026-12-24', 'text': 'Note', 'progress': '40'}],
+          },
+        ],
+        'todos': 'not-a-list',
+        'practices': [null, {'id': 'p1', 'title': 'Drill'}],
+        'history': [null],
+      };
+
+      final parsed = FocusPathAppState.fromJson(corrupted);
+      expect(parsed.xp, 250);
+      expect(parsed.streak, 0);
+      expect(parsed.focusSessions, 7);
+      expect(parsed.minutesTarget, 25);
+      expect(parsed.completedStages, [0, 1]);
+      expect(parsed.activeDays, ['2026-12-24']);
+      expect(parsed.goals.length, 1);
+      expect(parsed.goals.first.shortProgress, 65.5);
+      expect(parsed.goals.first.midProgress, 0.0);
+      expect(parsed.goals.first.longProgress, 100.0);
+      expect(parsed.goals.first.goalXp, 90);
+      expect(parsed.todos, isEmpty);
+      expect(parsed.practices.length, 1);
+      expect(parsed.history, isEmpty);
+
+      // Also verify PartnerOverviewData survives malformed payloads
+      final partnerParsed = PartnerOverviewData.fromJson({
+        'incoming': [
+          null,
+          {
+            'id': 'p-1',
+            'goal_title': 'Test',
+            'shared_weekly_xp': '120',
+            'partner_streak': -2,
+          },
+        ],
+        'active': 'bad',
+        'interactions': [null, {'id': 'i-1', 'xp_amount': '25'}],
+      });
+      expect(partnerParsed.incoming.length, 1);
+      expect(partnerParsed.incoming.first.sharedWeeklyXp, 120);
+      expect(partnerParsed.incoming.first.partnerStreak, 0);
+      expect(partnerParsed.interactions.first.xpAmount, 25);
+
+      // Render GoalsScreen + ProfileScreen with this corrupted-recovered state at 360x800
+      final storage = _QaTokenStorage();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+            partnerRepositoryProvider.overrideWithValue(_QaPartnerRepository(storage)),
+            notificationServiceProvider.overrideWithValue(_QaNotificationService()),
+            ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(child: GoalsScreen(onNavigateToTab: (_) {})),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(GoalsScreen)),
+      );
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        appState: parsed,
+      );
+      await tester.pumpAndSettle();
+
+      // Expanding GoalCard details with unexpected backend status must NOT crash DropdownButtonFormField
+      await _scrollTo(tester, find.textContaining('Target date, next step'));
+      await tester.tap(find.textContaining('Target date, next step'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

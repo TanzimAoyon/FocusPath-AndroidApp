@@ -33,6 +33,7 @@ class _MilestoneActionSheetState extends ConsumerState<MilestoneActionSheet> {
   bool _loading = true;
   final Set<int> _addedTasks = {};
   final Set<int> _addedPractices = {};
+  final Set<String> _addingKeys = {};
 
   String get _milestoneTitle => widget.goal.titleForTier(widget.tier);
   String get _milestoneDescription => widget.goal.descriptionForTier(widget.tier);
@@ -86,30 +87,41 @@ class _MilestoneActionSheetState extends ConsumerState<MilestoneActionSheet> {
     int index,
     MilestoneActionSuggestion suggestion,
   ) async {
-    await ref.read(authControllerProvider.notifier).addMilestoneSuggestion(
-          goalId: widget.goal.id,
-          milestoneType: widget.tier,
-          milestoneTitle: _milestoneTitle,
-          kind: kind,
-          suggestion: suggestion,
-        );
-    if (!mounted) return;
-    setState(() {
-      if (kind == 'task') {
-        _addedTasks.add(index);
-      } else {
-        _addedPractices.add(index);
-      }
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          kind == 'task'
-              ? 'Milestone task added to your To-Do list.'
-              : 'Milestone practice session added to Practice.',
+    final key = '$kind:$index';
+    if (_addingKeys.contains(key)) return;
+    if ((kind == 'task' && _addedTasks.contains(index)) ||
+        (kind == 'practice' && _addedPractices.contains(index))) {
+      return;
+    }
+    _addingKeys.add(key);
+    try {
+      await ref.read(authControllerProvider.notifier).addMilestoneSuggestion(
+            goalId: widget.goal.id,
+            milestoneType: widget.tier,
+            milestoneTitle: _milestoneTitle,
+            kind: kind,
+            suggestion: suggestion,
+          );
+      if (!mounted) return;
+      setState(() {
+        if (kind == 'task') {
+          _addedTasks.add(index);
+        } else {
+          _addedPractices.add(index);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            kind == 'task'
+                ? 'Milestone task added to your To-Do list.'
+                : 'Milestone practice session added to Practice.',
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      _addingKeys.remove(key);
+    }
   }
 
   @override
@@ -401,23 +413,31 @@ class _SuggestionRow extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FocusPathPriorityBadge(priority: suggestion.priority),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.schedule_rounded,
-                size: 14,
-                color: FocusPathColors.mutedInk,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FocusPathPriorityBadge(priority: suggestion.priority),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 14,
+                    color: FocusPathColors.mutedInk,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${suggestion.duration} min',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              Text(
-                '${suggestion.duration} min',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
               FocusPathButton(
                 label: isAdded ? 'Added' : addLabel,
                 icon: isAdded ? Icons.check_rounded : Icons.add_rounded,

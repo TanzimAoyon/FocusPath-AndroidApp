@@ -212,6 +212,7 @@ class _FakeLockService extends FocusShieldLockService {
 class _FakeNotificationService extends NotificationService {
   int focusScheduleCalls = 0;
   int focusCancelCalls = 0;
+  int focusChimeCalls = 0;
 
   @override
   Future<void> initialize() async {}
@@ -227,6 +228,11 @@ class _FakeNotificationService extends NotificationService {
       scheduled: true,
       usedExactAlarm: true,
     );
+  }
+
+  @override
+  Future<void> showFocusCompletionChime({required String taskTitle}) async {
+    focusChimeCalls++;
   }
 
   @override
@@ -536,6 +542,9 @@ void main() {
       expect(find.text('Hold 3s to emergency unlock'), findsOneWidget);
       expect(find.text('Exact completion alarm active'), findsOneWidget);
 
+      // Complete now button must NEVER exist
+      expect(find.text('Complete now'), findsNothing);
+
       // Simulate user manually unpinning via Android system gesture
       fakeLock.pinned = false;
       await tester.pump(const Duration(seconds: 2));
@@ -549,13 +558,19 @@ void main() {
       );
       expect(find.text('Re-pin'), findsOneWidget);
 
-      // Tap Complete now -> stops lock/wakelock, cancels alarm, and pops back to launcher
-      await tester.tap(find.text('Complete now'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      // Abandon session via confirmation dialog -> stops lock/audio, cancels alarm, pops with zero XP
+      await tester.ensureVisible(find.text('End early / Abandon session'));
+      await tester.tap(find.text('End early / Abandon session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abandon focus session?'), findsOneWidget);
+
+      await tester.tap(find.text('Abandon session'));
+      await tester.pumpAndSettle();
+
       expect(fakeLock.stopCalls, greaterThanOrEqualTo(1));
       expect(fakeNotif.focusCancelCalls, greaterThanOrEqualTo(1));
       expect(fakeAudio.stopCalls, greaterThanOrEqualTo(1));
+      expect(fakeNotif.focusChimeCalls, 0);
       expect(find.text('Launch Shield'), findsOneWidget);
     },
   );

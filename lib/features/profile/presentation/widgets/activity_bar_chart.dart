@@ -111,7 +111,8 @@ class _ActivityBarChartPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
         final labelX = (leftPad + i * slotWidth + slotWidth / 2 - tp.width / 2)
-            .clamp(0.0, size.width - tp.width);
+            .clamp(0.0, math.max(0.0, size.width - tp.width))
+            .toDouble();
         tp.paint(canvas, Offset(labelX, baselineY + 8));
       }
     }

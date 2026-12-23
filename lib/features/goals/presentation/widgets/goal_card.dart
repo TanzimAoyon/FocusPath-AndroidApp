@@ -91,6 +91,64 @@ class _GoalCardState extends ConsumerState<GoalCard> {
     }
   }
 
+  Future<void> _editTitleAndWhy() async {
+    final titleCtrl = TextEditingController(text: widget.goal.title);
+    final whyCtrl = TextEditingController(text: widget.goal.why);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit goal'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Goal name',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: whyCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Why does this matter?',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final newTitle = titleCtrl.text.trim();
+    final newWhy = whyCtrl.text.trim();
+    titleCtrl.dispose();
+    whyCtrl.dispose();
+    if (saved != true) return;
+    final err = await ref.read(authControllerProvider.notifier).updateGoal(
+          widget.goal.id,
+          title: newTitle,
+          why: newWhy,
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? 'Goal updated.')),
+    );
+  }
+
   Future<void> _addLog() async {
     final text = _logController.text.trim();
     if (text.isEmpty) {
@@ -335,7 +393,10 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: goal.status,
+                    initialValue: const ['active', 'paused', 'done']
+                            .contains(goal.status)
+                        ? goal.status
+                        : 'active',
                     decoration: const InputDecoration(labelText: 'Status'),
                     items: const [
                       DropdownMenuItem(
@@ -356,7 +417,16 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _editTitleAndWhy,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit goal name & why'),
+              ),
+            ),
+            const SizedBox(height: 6),
             TextField(
               controller: _nextStepController,
               decoration: const InputDecoration(

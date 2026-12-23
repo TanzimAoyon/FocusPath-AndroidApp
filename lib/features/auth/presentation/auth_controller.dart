@@ -472,6 +472,8 @@ class AuthController extends Notifier<AuthSessionState> {
 
   Future<String?> updateGoal(
     String goalId, {
+    String? title,
+    String? why,
     String? targetDate,
     String? status,
     String? nextStep,
@@ -486,9 +488,16 @@ class AuthController extends Notifier<AuthSessionState> {
       return 'A goal is achieved once all three milestones reach 100%.';
     }
 
+    final trimmedTitle = title?.trim();
+    if (trimmedTitle != null && trimmedTitle.isEmpty) {
+      return 'Goal name cannot be empty.';
+    }
+
     final updatedGoals = state.appState.goals.map((g) {
       if (g.id != goalId) return g;
       return g.copyWith(
+        title: trimmedTitle ?? g.title,
+        why: why != null ? why.trim() : g.why,
         targetDate: targetDate ?? g.targetDate,
         status: status ?? g.status,
         nextStep: nextStep ?? g.nextStep,
@@ -1168,6 +1177,49 @@ class AuthController extends Notifier<AuthSessionState> {
       state.appState.copyWith(
         pauseCount: state.appState.pauseCount + 1,
         pauseByHour: updatedPauseByHour,
+      ),
+    );
+  }
+
+  /// Logs an early exit / abandoned Focus Shield session WITHOUT awarding XP,
+  /// incrementing `focusSessions`, or completing any linked task/practice.
+  Future<void> recordFocusEarlyExit({
+    required String title,
+    required int plannedMinutes,
+    required int elapsedSeconds,
+    bool strictLockEnabled = false,
+    bool lockBrokenEarly = false,
+    String? linkedItemId,
+    String? linkedItemType,
+  }) async {
+    final today = FocusPathAppState.todayKey();
+    final hourKey = '${DateTime.now().hour}';
+    final updatedPauseByHour = Map<String, int>.from(state.appState.pauseByHour)
+      ..[hourKey] = (state.appState.pauseByHour[hourKey] ?? 0) + 1;
+
+    final entry = <String, dynamic>{
+      'type': 'focus_abandoned',
+      'title': title,
+      'date': today,
+      'time': _nowTimeLabel(),
+      'xp': 0,
+      'completed': false,
+      'abandoned': true,
+      'minutes': (elapsedSeconds / 60).floor(),
+      'plannedMinutes': plannedMinutes,
+      'strictLockEnabled': strictLockEnabled,
+      'lockBrokenEarly': lockBrokenEarly,
+      'taskId': ?linkedItemId,
+      'linkedItemType': ?linkedItemType,
+      if (state.appState.activeGoal != null)
+        'goalId': state.appState.activeGoal!.id,
+    };
+
+    await _persistState(
+      state.appState.copyWith(
+        pauseCount: state.appState.pauseCount + 1,
+        pauseByHour: updatedPauseByHour,
+        history: [entry, ...state.appState.history],
       ),
     );
   }

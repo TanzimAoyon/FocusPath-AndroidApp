@@ -338,16 +338,19 @@ class _PendingPartnerInviteBanner extends StatelessWidget {
         children: [
           Row(
             children: [
-              const FocusPathBadge(
-                label: 'New Study Partner Invite',
-                icon: Icons.group_add_outlined,
+              const Flexible(
+                child: FocusPathBadge(
+                  label: 'New Study Partner Invite',
+                  icon: Icons.group_add_outlined,
+                ),
               ),
-              const Spacer(),
-              if (extraCount > 0)
+              if (extraCount > 0) ...[
+                const SizedBox(width: 8),
                 Text(
                   '+$extraCount more',
                   style: theme.textTheme.labelSmall,
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 10),

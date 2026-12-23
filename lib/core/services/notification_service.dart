@@ -232,6 +232,42 @@ class NotificationService {
     );
   }
 
+  /// Fires the Focus Shield completion alarm chime immediately when the
+  /// countdown naturally hits `00:00` in the foreground.
+  Future<void> showFocusCompletionChime({
+    required String taskTitle,
+  }) async {
+    await initialize();
+    if (!_initialized) return;
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        focusChannelId,
+        'Focus Shield Timer',
+        channelDescription:
+            'Alerts when your Focus Shield countdown timer finishes.',
+        importance: Importance.max,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.alarm,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+      ),
+    );
+
+    try {
+      await _plugin.show(
+        id: focusTimerNotificationId,
+        title: 'Focus session complete!',
+        body: 'Nice work staying focused on "$taskTitle".',
+        notificationDetails: details,
+        payload: 'focus_timer_complete',
+      );
+    } catch (error) {
+      debugPrint('showFocusCompletionChime failed: $error');
+    }
+  }
+
   /// Cancels any pending Focus Shield completion alarm (e.g. on pause or early end).
   Future<void> cancelFocusTimerNotification() async {
     if (!_initialized) return;

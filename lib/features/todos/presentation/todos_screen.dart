@@ -26,6 +26,7 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
   String _time = '';
   int _duration = 25;
   bool _reminder = true;
+  bool _saving = false;
   String? _selectedGoalId;
   bool _goalInitialized = false;
   String _filter = 'today';
@@ -72,6 +73,7 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
   }
 
   Future<void> _createTodo() async {
+    if (_saving) return;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -80,29 +82,34 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
       return;
     }
 
-    await ref.read(authControllerProvider.notifier).createTodo(
-          title: title,
-          priority: _priority,
-          date: _date,
-          time: _time,
-          duration: _duration,
-          notes: _notesController.text.trim(),
-          reminder: _reminder,
-          goalId: _selectedGoalId,
-        );
-    if (!mounted) return;
-    _titleController.clear();
-    _notesController.clear();
-    setState(() => _time = '');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _reminder
-              ? 'Task saved and Android reminder scheduled.'
-              : 'Task saved to your To-Do list.',
+    setState(() => _saving = true);
+    try {
+      await ref.read(authControllerProvider.notifier).createTodo(
+            title: title,
+            priority: _priority,
+            date: _date,
+            time: _time,
+            duration: _duration,
+            notes: _notesController.text.trim(),
+            reminder: _reminder,
+            goalId: _selectedGoalId,
+          );
+      if (!mounted) return;
+      _titleController.clear();
+      _notesController.clear();
+      setState(() => _time = '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _reminder
+                ? 'Task saved and Android reminder scheduled.'
+                : 'Task saved to your To-Do list.',
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _toggleTodo(Map<String, dynamic> task, bool done) async {
@@ -601,6 +608,7 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
                 FocusPathButton(
                   label: 'Save task',
                   icon: Icons.add_rounded,
+                  isLoading: _saving,
                   onPressed: _createTodo,
                 ),
               ],

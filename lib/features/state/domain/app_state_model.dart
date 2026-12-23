@@ -2,6 +2,36 @@
 ///
 /// Preserves the exact JSON shape expected by FocusPath's `save_app_state(p_data)`
 /// PostgreSQL RPC so mobile and web sessions stay 100% compatible.
+int _safeInt(dynamic value, {int fallback = 0, int? min, int? max}) {
+  int? parsed;
+  if (value is num) {
+    parsed = value.toInt();
+  } else if (value is String) {
+    final trimmed = value.trim();
+    parsed = int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+  }
+  var result = parsed ?? fallback;
+  if (min != null && result < min) result = min;
+  if (max != null && result > max) result = max;
+  return result;
+}
+
+double _safeDouble(dynamic value, {double fallback = 0}) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+Map<String, dynamic>? _asMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return {
+      for (final entry in value.entries) entry.key.toString(): entry.value,
+    };
+  }
+  return null;
+}
+
 class UserProfileState {
   const UserProfileState({
     this.name = '',
@@ -89,11 +119,12 @@ class DailyPlanState {
     return DailyPlanState(
       tasks: rawTasks is List
           ? rawTasks
+              .map(_asMap)
               .whereType<Map<String, dynamic>>()
               .map(DailyTaskItem.fromJson)
               .toList()
           : const [],
-      blockTime: int.tryParse('${json['blockTime'] ?? 25}') ?? 25,
+      blockTime: _safeInt(json['blockTime'], fallback: 25, min: 5, max: 180),
       energy: (json['energy'] ?? 'medium').toString(),
       blockNote: (json['blockNote'] ?? '').toString(),
     );
@@ -195,7 +226,7 @@ class GoalLogEntry {
     return GoalLogEntry(
       date: (json['date'] ?? '').toString(),
       text: (json['text'] ?? '').toString(),
-      progress: (json['progress'] as num?)?.toDouble() ?? 0,
+      progress: _safeDouble(json['progress']).clamp(0.0, 100.0),
     );
   }
 
@@ -222,7 +253,9 @@ class RoadmapMilestoneItem {
     return RoadmapMilestoneItem(
       title: (json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
-      practiceCount: (json['practiceCount'] as num?)?.toInt(),
+      practiceCount: json['practiceCount'] != null
+          ? _safeInt(json['practiceCount'], fallback: 0, min: 0)
+          : null,
       target: json['target']?.toString(),
     );
   }
@@ -251,25 +284,27 @@ class GoalRoadmapData {
 
   factory GoalRoadmapData.fromJson(Map<String, dynamic> json) {
     final rawShorts = json['shortMilestones'];
-    final rawMid = json['midMilestone'];
-    final rawLong = json['longMilestone'];
+    final rawMid = _asMap(json['midMilestone']);
+    final rawLong = _asMap(json['longMilestone']);
     final rawTasks = json['tasks'];
 
     return GoalRoadmapData(
       shortMilestones: rawShorts is List
           ? rawShorts
+              .map(_asMap)
               .whereType<Map<String, dynamic>>()
               .map(RoadmapMilestoneItem.fromJson)
               .toList()
           : const [],
-      midMilestone: rawMid is Map<String, dynamic>
-          ? RoadmapMilestoneItem.fromJson(rawMid)
-          : null,
-      longMilestone: rawLong is Map<String, dynamic>
-          ? RoadmapMilestoneItem.fromJson(rawLong)
-          : null,
+      midMilestone: rawMid != null ? RoadmapMilestoneItem.fromJson(rawMid) : null,
+      longMilestone:
+          rawLong != null ? RoadmapMilestoneItem.fromJson(rawLong) : null,
       tasks: rawTasks is List
-          ? rawTasks.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+          ? rawTasks
+              .where((e) => e != null)
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList()
           : const [],
       quote: (json['quote'] ?? '').toString(),
     );
@@ -414,12 +449,11 @@ class GoalSummary {
 
     final rawCompleted = json['completed'];
     final rawLog = json['log'];
-    final rawRoadmap = json['roadmap'];
-    final rawSharedWith = json['sharedWith'];
+    final rawRoadmap = _asMap(json['roadmap']);
+    final rawSharedWith = _asMap(json['sharedWith']);
 
-    final roadmap = rawRoadmap is Map<String, dynamic>
-        ? GoalRoadmapData.fromJson(rawRoadmap)
-        : null;
+    final roadmap =
+        rawRoadmap != null ? GoalRoadmapData.fromJson(rawRoadmap) : null;
 
     final title = (json['title'] ?? '').toString();
     final shortText = (roadmap?.shortMilestones.isNotEmpty == true &&
@@ -433,15 +467,19 @@ class GoalSummary {
         ? roadmap!.longMilestone!.description
         : (json['long'] ?? '').toString();
 
-    final shortP =
-        ((json['shortProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
-    final midP =
-        ((json['midProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
-    final longP =
-        ((json['longProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
+    final shortP = _safeDouble(json['shortProgress']).clamp(0.0, 100.0);
+    final midP = _safeDouble(json['midProgress']).clamp(0.0, 100.0);
+    final longP = _safeDouble(json['longProgress']).clamp(0.0, 100.0);
 
     final isShared =
         json['isShared'] == true || json['category'] == 'Shared Goal';
+
+    final parsedCompleted = rawCompleted is List
+        ? rawCompleted
+            .map((e) => _safeInt(e, fallback: -1))
+            .where((e) => e >= 0)
+            .toList()
+        : const [0, 1];
 
     return GoalSummary(
       id: (json['id'] ?? '').toString(),
@@ -465,25 +503,24 @@ class GoalSummary {
       targetDate: (json['targetDate'] ?? '').toString(),
       nextStep: (json['nextStep'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
-      completedStages: rawCompleted is List
-          ? rawCompleted.whereType<num>().map((e) => e.toInt()).toList()
-          : const [0, 1],
+      completedStages: parsedCompleted,
       log: rawLog is List
           ? rawLog
+              .map(_asMap)
               .whereType<Map<String, dynamic>>()
               .map(GoalLogEntry.fromJson)
               .toList()
           : const [],
       roadmap: roadmap,
-      goalXp: (json['goalXP'] as num?)?.toInt() ?? 0,
+      goalXp: _safeInt(json['goalXP'], min: 0),
       isShared: isShared,
       partnershipId: json['partnershipId']?.toString(),
-      sharedWith: rawSharedWith is Map<String, dynamic>
+      sharedWith: rawSharedWith != null
           ? SharedPartnerInfo.fromJson(rawSharedWith)
           : null,
-      sharedWeeklyXp: (json['sharedWeeklyXP'] as num?)?.toInt() ?? 0,
-      partnerXp: (json['partnerXP'] as num?)?.toInt() ?? 0,
-      partnerStreak: (json['partnerStreak'] as num?)?.toInt() ?? 0,
+      sharedWeeklyXp: _safeInt(json['sharedWeeklyXP'], min: 0),
+      partnerXp: _safeInt(json['partnerXP'], min: 0),
+      partnerStreak: _safeInt(json['partnerStreak'], min: 0),
       roadmapNeedsGeneration: json['roadmapNeedsGeneration'] == true ||
           !(roadmap?.hasGeneratedContent ?? false),
       roadmapGenerationFailed: json['roadmapGenerationFailed'] == true,
@@ -1071,13 +1108,13 @@ class FocusPathAppState {
       if (raw is! Map) return const {};
       return {
         for (final entry in raw.entries)
-          entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
+          entry.key.toString(): _safeInt(entry.value, min: 0),
       };
     }
 
-    final profileMap = json['profile'];
-    final dailyMap = json['daily'];
-    final reviewMap = json['review'];
+    final profileMap = _asMap(json['profile']);
+    final dailyMap = _asMap(json['daily']);
+    final reviewMap = _asMap(json['review']);
     final rawGoals = json['goals'];
     final rawCompleted = json['completed'];
     final rawActiveDays = json['activeDays'];
@@ -1086,28 +1123,35 @@ class FocusPathAppState {
     final rawHistory = json['history'];
 
     return FocusPathAppState(
-      profile: profileMap is Map<String, dynamic>
+      profile: profileMap != null
           ? UserProfileState.fromJson(profileMap)
           : const UserProfileState(),
-      xp: (json['xp'] as num?)?.toInt() ?? 0,
-      streak: (json['streak'] as num?)?.toInt() ?? 0,
+      xp: _safeInt(json['xp'], min: 0),
+      streak: _safeInt(json['streak'], min: 0),
       lastDone: json['lastDone']?.toString(),
       lastRewardDate: json['lastRewardDate']?.toString(),
-      focusSessions: (json['focusSessions'] as num?)?.toInt() ?? 0,
-      pauseCount: (json['pauseCount'] as num?)?.toInt() ?? 0,
-      minutesTarget: int.tryParse('${json['minutes'] ?? 25}') ?? 25,
+      focusSessions: _safeInt(json['focusSessions'], min: 0),
+      pauseCount: _safeInt(json['pauseCount'], min: 0),
+      minutesTarget: _safeInt(json['minutes'], fallback: 25, min: 5, max: 180),
       sound: (json['sound'] ?? 'silence').toString(),
       completedStages: rawCompleted is List
-          ? rawCompleted.whereType<num>().map((e) => e.toInt()).toList()
+          ? rawCompleted
+              .map((e) => _safeInt(e, fallback: -1))
+              .where((e) => e >= 0)
+              .toList()
           : const [],
       activeDays: rawActiveDays is List
-          ? rawActiveDays.map((e) => e.toString()).toList()
+          ? rawActiveDays
+              .where((e) => e != null)
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList()
           : const [],
       stageNotes: parseStringMap(json['stageNotes']),
       stepChecks: parseBoolMap(json['stepChecks'], const {}),
       focusByHour: parseIntMap(json['focusByHour']),
       pauseByHour: parseIntMap(json['pauseByHour']),
-      daily: dailyMap is Map<String, dynamic>
+      daily: dailyMap != null
           ? DailyPlanState.fromJson(dailyMap)
           : const DailyPlanState(),
       habits: parseBoolMap(json['habits'], const {
@@ -1121,24 +1165,25 @@ class FocusPathAppState {
         'dnd': false,
         'ready': false,
       }),
-      review: reviewMap is Map<String, dynamic>
+      review: reviewMap != null
           ? WeeklyReviewState.fromJson(reviewMap)
           : const WeeklyReviewState(),
       goals: rawGoals is List
           ? rawGoals
+              .map(_asMap)
               .whereType<Map<String, dynamic>>()
               .map(GoalSummary.fromJson)
               .toList()
           : const [],
       activeGoalId: json['activeGoalId']?.toString(),
       todos: rawTodos is List
-          ? rawTodos.whereType<Map<String, dynamic>>().toList()
+          ? rawTodos.map(_asMap).whereType<Map<String, dynamic>>().toList()
           : const [],
       practices: rawPractices is List
-          ? rawPractices.whereType<Map<String, dynamic>>().toList()
+          ? rawPractices.map(_asMap).whereType<Map<String, dynamic>>().toList()
           : const [],
       history: rawHistory is List
-          ? rawHistory.whereType<Map<String, dynamic>>().toList()
+          ? rawHistory.map(_asMap).whereType<Map<String, dynamic>>().toList()
           : const [],
       extraFields: extras,
     );

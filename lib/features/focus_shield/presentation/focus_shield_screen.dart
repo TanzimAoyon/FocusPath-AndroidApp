@@ -26,6 +26,7 @@ class FocusShieldScreen extends ConsumerStatefulWidget {
     this.strictLockEnabled = false,
     this.linkedItemId,
     this.linkedItemType,
+    this.nowProvider,
   });
 
   final String taskTitle;
@@ -33,6 +34,7 @@ class FocusShieldScreen extends ConsumerStatefulWidget {
   final bool strictLockEnabled;
   final String? linkedItemId;
   final String? linkedItemType;
+  final DateTime Function()? nowProvider;
 
   @override
   ConsumerState<FocusShieldScreen> createState() => _FocusShieldScreenState();
@@ -49,6 +51,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   late final AmbientAudioService _ambientAudio;
   late final int _initialSeconds;
   late int _remainingSeconds;
+  int? _savedFocusRemainingSeconds;
   DateTime? _targetEndTime;
 
   String _selectedSound = AmbientSoundCatalog.silenceId;
@@ -61,8 +64,11 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   bool _confirmedPinEntered = false;
   bool _lockBrokenEarly = false;
   bool _finishing = false;
+  bool _abandonDialogOpen = false;
   double _holdUnlockProgress = 0.0;
   NotificationScheduleResult? _alarmResult;
+
+  DateTime _now() => (widget.nowProvider ?? DateTime.now)();
 
   static const int _emergencyHoldMillis = 3000;
 
@@ -124,7 +130,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
       );
     }
 
-    _targetEndTime = DateTime.now().add(Duration(seconds: _remainingSeconds));
+    _targetEndTime = _now().add(Duration(seconds: _remainingSeconds));
     await _scheduleCompletionAlarm(requestPermission: true);
     _startTicker();
     _startLockPolling();
@@ -244,14 +250,14 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
 
   void _syncClockFromWallTime() {
     if (_isPaused || _targetEndTime == null || _finishing) return;
-    final diff = _targetEndTime!.difference(DateTime.now()).inSeconds;
+    final diff = _targetEndTime!.difference(_now()).inSeconds;
     if (diff <= 0) {
       _timer?.cancel();
       setState(() => _remainingSeconds = 0);
       if (_isBreakMode) {
         _finishBreak();
       } else {
-        _finishFocusSession();
+        unawaited(_finishFocusSession());
       }
     } else if (diff != _remainingSeconds) {
       setState(() => _remainingSeconds = diff);
@@ -270,12 +276,12 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   }
 
   Future<void> _togglePause() async {
-    if (_isBreakMode) return;
+    if (_isBreakMode || _finishing) return;
 
     if (_isPaused) {
       setState(() {
         _isPaused = false;
-        _targetEndTime = DateTime.now().add(Duration(seconds: _remainingSeconds));
+        _targetEndTime = _now().add(Duration(seconds: _remainingSeconds));
       });
       if (_selectedSound != AmbientSoundCatalog.silenceId) {
         unawaited(_ambientAudio.resume(fade: true));
@@ -296,15 +302,17 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   }
 
   Future<void> _startBreak() async {
+    if (_isBreakMode || _finishing) return;
     _timer?.cancel();
     unawaited(_ambientAudio.pause(fade: true));
     await _notificationService.cancelFocusTimerNotification();
     setState(() {
+      _savedFocusRemainingSeconds = _remainingSeconds;
       _isBreakMode = true;
       _isPaused = false;
       _interrupted = true;
       _remainingSeconds = 5 * 60;
-      _targetEndTime = DateTime.now().add(const Duration(minutes: 5));
+      _targetEndTime = _now().add(const Duration(minutes: 5));
     });
     _startTicker();
   }
@@ -315,7 +323,8 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
       _isBreakMode = false;
       _isPaused = true;
       _targetEndTime = null;
-      _remainingSeconds = _initialSeconds;
+      _remainingSeconds = _savedFocusRemainingSeconds ?? _initialSeconds;
+      _savedFocusRemainingSeconds = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -324,12 +333,18 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     );
   }
 
+  /// Natural completion ONLY — invoked exclusively when the focus countdown reaches `00:00`.
   Future<void> _finishFocusSession() async {
-    if (_finishing) return;
+    if (_finishing || _remainingSeconds > 0 || _isBreakMode) return;
     _finishing = true;
     _timer?.cancel();
     _lockPollTimer?.cancel();
+    _holdUnlockTimer?.cancel();
+
     await _cleanupNativeHooks();
+    await _notificationService.showFocusCompletionChime(
+      taskTitle: widget.taskTitle,
+    );
 
     final feedback =
         await ref.read(authControllerProvider.notifier).completeFocusSession(
@@ -346,32 +361,106 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     Navigator.of(context).pop(feedback);
   }
 
-  Future<void> _endEarly() async {
+  Future<void> _confirmAbandonSession() async {
+    if (_finishing || _abandonDialogOpen) return;
+    _abandonDialogOpen = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: FocusPathColors.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Abandon focus session?',
+            style: TextStyle(
+              color: FocusPathColors.ink,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: const Text(
+            'Ending before 00:00 stops your ambient sound, cancels the completion alarm, and exits without awarding XP or completing your task.',
+            style: TextStyle(
+              color: FocusPathColors.mutedInk,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(
+                'Keep focusing',
+                style: TextStyle(
+                  color: FocusPathColors.webDeepGreen,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'Abandon session',
+                style: TextStyle(
+                  color: FocusPathColors.errorCoral,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed == true && mounted) {
+        await _abandonSession();
+      }
+    } finally {
+      _abandonDialogOpen = false;
+    }
+  }
+
+  Future<void> _abandonSession() async {
     if (_finishing) return;
     _finishing = true;
     _timer?.cancel();
     _lockPollTimer?.cancel();
     _holdUnlockTimer?.cancel();
     await _cleanupNativeHooks();
-    await ref.read(authControllerProvider.notifier).recordFocusPause();
+
+    final focusRemaining = _isBreakMode
+        ? (_savedFocusRemainingSeconds ?? _initialSeconds)
+        : _remainingSeconds;
+    final elapsedSeconds =
+        (_initialSeconds - focusRemaining).clamp(0, _initialSeconds);
+
+    await ref.read(authControllerProvider.notifier).recordFocusEarlyExit(
+          title: widget.taskTitle,
+          plannedMinutes: widget.durationMinutes,
+          elapsedSeconds: elapsedSeconds,
+          strictLockEnabled: _strictLockRequested,
+          lockBrokenEarly: _lockBrokenEarly,
+          linkedItemId: widget.linkedItemId,
+          linkedItemType: widget.linkedItemType,
+        );
     if (!mounted) return;
     Navigator.of(context).pop(null);
   }
 
   void _startHoldUnlock() {
     _holdUnlockTimer?.cancel();
-    final startedAt = DateTime.now();
+    final startedAt = _now();
     _holdUnlockTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
-      final elapsed = DateTime.now().difference(startedAt).inMilliseconds;
+      final elapsed = _now().difference(startedAt).inMilliseconds;
       final progress = (elapsed / _emergencyHoldMillis).clamp(0.0, 1.0);
       setState(() => _holdUnlockProgress = progress);
       if (progress >= 1.0) {
         timer.cancel();
-        _endEarly();
+        setState(() => _holdUnlockProgress = 0.0);
+        unawaited(_confirmAbandonSession());
       }
     });
   }
@@ -404,7 +493,12 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     return Theme(
       data: FocusPathTheme.focusShieldDark(useGoogleFonts: false),
       child: PopScope(
-        canPop: !_strictLockActive,
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_strictLockActive && !_finishing) {
+            unawaited(_confirmAbandonSession());
+          }
+        },
         child: Scaffold(
           backgroundColor: FocusPathColors.focusShieldCanvas,
           body: SafeArea(
@@ -421,41 +515,50 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                     children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: FocusPathColors.focusShieldSurface,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _strictLockActive
-                                  ? Icons.lock_rounded
-                                  : Icons.shield_outlined,
-                              size: 15,
-                              color: FocusPathColors.freshLeafGreen,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _strictLockActive
-                                  ? 'STRICT LOCK ACTIVE'
-                                  : 'FOCUS SHIELD',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                                color: FocusPathColors.focusShieldMuted,
-                              ),
+                            decoration: BoxDecoration(
+                              color: FocusPathColors.focusShieldSurface,
+                              borderRadius: BorderRadius.circular(20),
                             ),
-                          ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _strictLockActive
+                                      ? Icons.lock_rounded
+                                      : Icons.shield_outlined,
+                                  size: 14,
+                                  color: FocusPathColors.freshLeafGreen,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    _strictLockActive
+                                        ? 'STRICT LOCK ACTIVE'
+                                        : 'FOCUS SHIELD',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.1,
+                                      color: FocusPathColors.focusShieldMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       InkWell(
                         onTap: _toggleStrictLockFromHeader,
                         borderRadius: BorderRadius.circular(20),
@@ -500,12 +603,12 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                       if (!_strictLockActive) ...[
                         const SizedBox(width: 4),
                         IconButton(
-                          onPressed: _endEarly,
+                          onPressed: _confirmAbandonSession,
                           icon: const Icon(
                             Icons.close_rounded,
                             color: FocusPathColors.focusShieldMuted,
                           ),
-                          tooltip: 'End session early',
+                          tooltip: 'Abandon session',
                         ),
                       ],
                     ],
@@ -624,12 +727,6 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                           variant: FocusPathButtonVariant.secondary,
                           onPressed: _startBreak,
                         ),
-                      FocusPathButton(
-                        label: 'Complete now',
-                        icon: Icons.check_circle_outline_rounded,
-                        variant: FocusPathButtonVariant.secondary,
-                        onPressed: _finishFocusSession,
-                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -696,14 +793,14 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                     )
                   else
                     TextButton.icon(
-                      onPressed: _endEarly,
+                      onPressed: _confirmAbandonSession,
                       icon: const Icon(
                         Icons.stop_circle_outlined,
                         color: FocusPathColors.focusShieldMuted,
                         size: 18,
                       ),
                       label: const Text(
-                        'End session early (no XP)',
+                        'End early / Abandon session',
                         style: TextStyle(
                           color: FocusPathColors.focusShieldMuted,
                           fontWeight: FontWeight.w700,

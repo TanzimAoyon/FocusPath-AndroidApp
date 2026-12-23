@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/focuspath_colors.dart';
 import '../../../../core/widgets/focuspath_avatar.dart';
 import '../../../../core/widgets/focuspath_components.dart';
@@ -65,10 +66,16 @@ class _PartnerInviteSheetState extends ConsumerState<PartnerInviteSheet> {
           _results = users;
           _searching = false;
         });
-      } catch (err) {
+      } on ApiException catch (err) {
         if (!mounted) return;
         setState(() {
-          _error = err.toString();
+          _error = err.message;
+          _searching = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _error = 'Could not search users right now.';
           _searching = false;
         });
       }
@@ -76,6 +83,7 @@ class _PartnerInviteSheetState extends ConsumerState<PartnerInviteSheet> {
   }
 
   Future<void> _sendInvite(PartnerProfile user) async {
+    if (_sendingUserId != null) return;
     setState(() => _sendingUserId = user.userId);
     final err = await ref.read(partnerControllerProvider.notifier).sendInvite(
           receiverId: user.userId,

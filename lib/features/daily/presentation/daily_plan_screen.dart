@@ -24,6 +24,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
   late final AmbientAudioService _ambientAudio;
   bool _strictLockEnabled = false;
   bool _previewingSound = false;
+  bool _addingTopTask = false;
   double _ambientVolume = 0.65;
 
   static const _durations = [10, 15, 25, 40, 50];
@@ -74,15 +75,22 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
   }
 
   Future<void> _addTopTask() async {
-    final err = await ref
-        .read(authControllerProvider.notifier)
-        .addDailyTask(_topTaskController.text);
-    if (!mounted) return;
-    if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
-      return;
+    if (_addingTopTask) return;
+    _addingTopTask = true;
+    try {
+      final err = await ref
+          .read(authControllerProvider.notifier)
+          .addDailyTask(_topTaskController.text);
+      if (!mounted) return;
+      if (err != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
+        return;
+      }
+      _topTaskController.clear();
+    } finally {
+      _addingTopTask = false;
     }
-    _topTaskController.clear();
   }
 
   @override
@@ -243,10 +251,12 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                       color: FocusPathColors.webDeepGreen,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Focus Shield Timer',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Text(
+                        'Focus Shield Timer',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
