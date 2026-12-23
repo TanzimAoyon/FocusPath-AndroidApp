@@ -6,12 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:focuspath_android_app/app.dart';
 import 'package:focuspath_android_app/core/network/api_client.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
+import 'package:focuspath_android_app/core/widgets/focuspath_avatar.dart';
 import 'package:focuspath_android_app/features/auth/domain/auth_account.dart';
 import 'package:focuspath_android_app/features/auth/presentation/auth_controller.dart';
 import 'package:focuspath_android_app/features/daily/presentation/daily_plan_screen.dart';
 import 'package:focuspath_android_app/features/goals/data/ai_repository.dart';
 import 'package:focuspath_android_app/features/goals/presentation/goals_screen.dart';
 import 'package:focuspath_android_app/features/practice/presentation/practice_screen.dart';
+import 'package:focuspath_android_app/features/profile/presentation/profile_screen.dart';
 import 'package:focuspath_android_app/features/roadmap/domain/roadmap_stage.dart';
 import 'package:focuspath_android_app/features/state/domain/app_state_model.dart';
 import 'package:focuspath_android_app/features/todos/presentation/todos_screen.dart';
@@ -290,11 +292,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Master Kotlin Coroutines'), findsOneWidget);
 
-      // Verify Profile has zero Mentor Mode UI
+      // Verify Profile avatar picker (web animals, wizards/characters, & Focus Badges) and zero Mentor Mode UI
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       expect(find.text('Progress you can actually see.'), findsOneWidget);
       expect(find.textContaining('Mentor'), findsNothing);
+
+      // Open Profile editor, switch to Wizards & Characters, select Wizard, and save
+      await tester.tap(find.text('Edit profile'));
+      await tester.pumpAndSettle();
+      final profileScrollable = find.descendant(
+        of: find.byType(ProfileScreen),
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(profileScrollable.first, const Offset(0, -320));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Animals & Nature'), findsOneWidget);
+      expect(find.text('Wizards & Characters'), findsOneWidget);
+      expect(find.text('Focus Badges'), findsOneWidget);
+
+      await tester.tap(find.text('Wizards & Characters'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wizard'));
+      await tester.pumpAndSettle();
+      await tester.drag(profileScrollable.first, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save profile'));
+      await tester.pumpAndSettle();
+      await tester.drag(profileScrollable.first, const Offset(0, 420));
+      await tester.pumpAndSettle();
+      expect(find.text('🧙'), findsOneWidget);
+    },
+  );
+
+  test(
+    'FocusPathAvatar preserves all 14 web avatars, wizards/characters, and 10 vector Focus Badges with Supabase parity',
+    () {
+      const exactWebAvatars = [
+        '🦊', '🐼', '🦉', '🐯', '🌱', '🐻', '🐸',
+        '🐰', '🐱', '🐶', '🦋', '⭐', '🌻', '🐧',
+      ];
+      for (final avatar in exactWebAvatars) {
+        expect(FocusPathAvatar.resolveChoice(avatar), isNotNull);
+        expect(FocusPathAvatar.normalizeForStorage(avatar), avatar);
+        expect(FocusPathAvatar.resolveVectorIcon(avatar), isNull);
+      }
+
+      // Wizards & fictional characters save exact Unicode value for web/Supabase parity
+      for (final character in const ['🧙', '🧝', '🧚', '🦄', '🐉', '🤖']) {
+        expect(FocusPathAvatar.resolveChoice(character), isNotNull);
+        expect(FocusPathAvatar.normalizeForStorage(character), character);
+      }
+
+      // All 10 Flutter Focus Badges are retained and normalize legacy keys to web-safe symbols
+      expect(
+        FocusPathAvatar.choicesForCategory(AvatarCategory.badges).length,
+        10,
+      );
+      expect(FocusPathAvatar.normalizeForStorage('compass'), '🧭');
+      expect(FocusPathAvatar.resolveVectorIcon('🧭'), Icons.explore_rounded);
+      expect(FocusPathAvatar.resolveVectorIcon('compass'), Icons.explore_rounded);
     },
   );
 }

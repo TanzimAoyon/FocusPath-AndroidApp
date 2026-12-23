@@ -24,7 +24,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _monthPeriod = false;
   final _handleController = TextEditingController();
   final _bioController = TextEditingController();
-  String _selectedAvatar = 'compass';
+  String _selectedAvatar = '🦊';
   int _selectedTargetMinutes = 25;
 
   @override
@@ -212,49 +212,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     },
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    'Choose your icon badge',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final choice in FocusPathAvatar.choices)
-                        Tooltip(
-                          message: choice.label,
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => _selectedAvatar = choice.key),
-                            borderRadius: BorderRadius.circular(22),
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: _selectedAvatar == choice.key
-                                    ? FocusPathColors.paleSage
-                                    : FocusPathColors.cardSurface,
-                                border: Border.all(
-                                  color: _selectedAvatar == choice.key
-                                      ? FocusPathColors.freshLeafGreen
-                                      : FocusPathColors.borderLine,
-                                  width: _selectedAvatar == choice.key ? 2 : 1,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                choice.icon,
-                                size: 20,
-                                color: FocusPathColors.webDeepGreen,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                  FocusPathAvatarPicker(
+                    selectedAvatar: _selectedAvatar,
+                    onSelected: (value) =>
+                        setState(() => _selectedAvatar = value),
                   ),
                   const SizedBox(height: 16),
                   Row(

@@ -9,6 +9,7 @@ import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/secure_token_storage.dart';
+import '../../../core/widgets/focuspath_avatar.dart';
 import '../../goals/data/ai_repository.dart';
 import '../../partners/data/partner_repository.dart';
 import '../../roadmap/domain/roadmap_stage.dart';
@@ -1241,10 +1242,13 @@ class AuthController extends Notifier<AuthSessionState> {
     int? minutesTarget,
   }) async {
     final cleanedHandle = handle?.trim().replaceFirst(RegExp(r'^@+'), '');
+    final normalizedAvatar = avatar != null
+        ? FocusPathAvatar.normalizeForStorage(avatar)
+        : state.appState.profile.avatar;
     final nextProfile = state.appState.profile.copyWith(
       handle: cleanedHandle ?? state.appState.profile.handle,
       bio: bio?.trim() ?? state.appState.profile.bio,
-      avatar: avatar ?? state.appState.profile.avatar,
+      avatar: normalizedAvatar,
     );
 
     final nextAccount = (cleanedHandle != null && state.account != null)

@@ -8,7 +8,7 @@ class UserProfileState {
     this.handle = '',
     this.email = '',
     this.bio = '',
-    this.avatar = 'compass',
+    this.avatar = '🦊',
   });
 
   factory UserProfileState.fromJson(Map<String, dynamic> json) {
@@ -17,7 +17,7 @@ class UserProfileState {
       handle: (json['handle'] ?? json['username'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
-      avatar: (json['avatar'] ?? 'compass').toString(),
+      avatar: (json['avatar'] ?? '🦊').toString(),
     );
   }
 
@@ -715,7 +715,7 @@ class FocusPathAppState {
         name: name,
         email: email,
         handle: handle,
-        avatar: 'compass',
+        avatar: '🦊',
       ),
       xp: 0,
       streak: 0,
@@ -788,7 +788,7 @@ class FocusPathAppState {
         handle: 'alexfocus',
         email: 'guest@focuspath.local',
         bio: 'Building consistent daily focus habits in local Guest Mode.',
-        avatar: 'compass',
+        avatar: '🦊',
       ),
       xp: 420,
       streak: 5,
