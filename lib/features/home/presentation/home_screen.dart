@@ -17,9 +17,11 @@ class HomeScreen extends ConsumerWidget {
   const HomeScreen({
     super.key,
     required this.onNavigateToTab,
+    required this.onOpenDailyPlan,
   });
 
   final ValueChanged<int> onNavigateToTab;
+  final VoidCallback onOpenDailyPlan;
 
   void _openNextStage(BuildContext context, FocusPathAppState appState) {
     final activeGoal = appState.activeGoal;
@@ -144,14 +146,10 @@ class HomeScreen extends ConsumerWidget {
                   },
                 ),
                 FocusPathButton(
-                  label: 'View roadmap',
-                  icon: Icons.route_outlined,
+                  label: 'Plan today',
+                  icon: Icons.wb_sunny_outlined,
                   variant: FocusPathButtonVariant.secondary,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const RoadmapScreen(),
-                    ),
-                  ),
+                  onPressed: onOpenDailyPlan,
                 ),
               ],
             ),
@@ -519,15 +517,18 @@ class _WeeklyActivityCard extends StatelessWidget {
                 color: FocusPathColors.webDeepGreen,
               ),
               const SizedBox(width: 8),
-              Text(
-                'This week',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+              Expanded(
+                child: Text(
+                  'This week',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
-                '$weekActiveCount/7 active days',
+                '$weekActiveCount/7 active',
                 style: theme.textTheme.bodySmall,
               ),
             ],

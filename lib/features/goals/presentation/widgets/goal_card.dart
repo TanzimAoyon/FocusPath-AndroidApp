@@ -288,14 +288,17 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                     color: FocusPathColors.webDeepGreen,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Target date, next step & journal (${goal.log.length})',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: FocusPathColors.webDeepGreen,
-                      fontSize: 13,
+                  Expanded(
+                    child: Text(
+                      'Target date, next step & journal (${goal.log.length})',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: FocusPathColors.webDeepGreen,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
                   Icon(
                     _showDetails
                         ? Icons.keyboard_arrow_up_rounded
@@ -331,6 +334,7 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: goal.status,
                     decoration: const InputDecoration(labelText: 'Status'),
                     items: const [

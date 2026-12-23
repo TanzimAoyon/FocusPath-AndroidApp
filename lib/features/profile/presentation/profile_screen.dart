@@ -189,6 +189,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: const [10, 15, 25, 40, 50, 60]
                             .contains(_selectedTargetMinutes)
                         ? _selectedTargetMinutes

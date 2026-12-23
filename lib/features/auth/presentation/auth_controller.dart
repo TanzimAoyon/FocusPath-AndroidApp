@@ -25,6 +25,16 @@ enum AuthStatus {
   guest,
 }
 
+class CompletionFeedback {
+  const CompletionFeedback({
+    required this.xpEarned,
+    this.unlockedStage,
+  });
+
+  final int xpEarned;
+  final RoadmapStage? unlockedStage;
+}
+
 class AuthSessionState {
   const AuthSessionState({
     required this.status,
@@ -137,11 +147,21 @@ class AuthController extends Notifier<AuthSessionState> {
   AppStateRepository get _stateRepository =>
       ref.read(appStateRepositoryProvider);
   AiRepository get _aiRepository => ref.read(aiRepositoryProvider);
+  NotificationService get _notifications =>
+      ref.read(notificationServiceProvider);
 
   String _makeId(String prefix) {
     final ts = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
     final rand = _random.nextInt(1 << 20).toRadixString(36);
     return '$prefix$ts$rand';
+  }
+
+  int _notificationIdForItem(String id) => 2000 + (id.hashCode.abs() % 900);
+
+  String _nowTimeLabel() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> restoreSession() async {
@@ -341,11 +361,9 @@ class AuthController extends Notifier<AuthSessionState> {
   }
 
   // =========================================================================
-  // PHASE 2 INTERACTIVE MUTATIONS (LIVE SYNC FOR AUTH, LOCAL-ONLY FOR GUEST)
+  // GOALS & AI ROADMAP MUTATIONS
   // =========================================================================
 
-  /// Creates a new goal immediately, syncs to storage/backend, and triggers
-  /// Gemini AI roadmap generation via `POST /api/ai/roadmap`.
   Future<GoalSummary> createGoal({
     required String title,
     String why = '',
@@ -380,8 +398,6 @@ class AuthController extends Notifier<AuthSessionState> {
     return newGoal;
   }
 
-  /// Calls `POST /api/ai/roadmap` for the specified goal and persists the
-  /// returned goal-specific short/mid/long milestones, tasks, and quote.
   Future<bool> generateGoalRoadmap(String goalId) async {
     if (state.generatingGoalIds.contains(goalId)) return false;
     final goal = state.appState.goals.cast<GoalSummary?>().firstWhere(
@@ -444,8 +460,6 @@ class AuthController extends Notifier<AuthSessionState> {
     }
   }
 
-  /// Updates editable goal properties (`targetDate`, `status`, `nextStep`).
-  /// Returns an error message if attempting to mark `done` before milestones hit 100%.
   Future<String?> updateGoal(
     String goalId, {
     String? targetDate,
@@ -475,7 +489,6 @@ class AuthController extends Notifier<AuthSessionState> {
     return null;
   }
 
-  /// Appends a dated progress note to the goal's journal and syncs.
   Future<void> addGoalLog(String goalId, String note) async {
     final trimmed = note.trim();
     if (trimmed.isEmpty) return;
@@ -494,7 +507,6 @@ class AuthController extends Notifier<AuthSessionState> {
     await _persistState(state.appState.copyWith(goals: updatedGoals));
   }
 
-  /// Deletes a goal and selects the next remaining goal as active if needed.
   Future<void> deleteGoal(String goalId) async {
     final remaining = state.appState.goals.where((g) => g.id != goalId).toList();
     final nextActiveId = state.appState.activeGoalId == goalId
@@ -513,7 +525,6 @@ class AuthController extends Notifier<AuthSessionState> {
     );
   }
 
-  /// Switches the active goal used by Home & Roadmap views.
   Future<void> setActiveGoal(String goalId) async {
     final goal = state.appState.goals.cast<GoalSummary?>().firstWhere(
           (g) => g?.id == goalId,
@@ -528,14 +539,16 @@ class AuthController extends Notifier<AuthSessionState> {
     );
   }
 
-  /// Saves a stage reflection note and syncs.
+  // =========================================================================
+  // ROADMAP STAGES & MILESTONE SUGGESTIONS
+  // =========================================================================
+
   Future<void> saveStageNote(int stageIndex, String note) async {
     final updatedNotes = Map<String, String>.from(state.appState.stageNotes)
       ..['$stageIndex'] = note;
     await _persistState(state.appState.copyWith(stageNotes: updatedNotes));
   }
 
-  /// Toggles an individual mini-mission checklist step inside a Roadmap stage.
   Future<void> toggleStageStepCheck(
     int stageIndex,
     int stepIndex,
@@ -546,8 +559,6 @@ class AuthController extends Notifier<AuthSessionState> {
     await _persistState(state.appState.copyWith(stepChecks: updatedChecks));
   }
 
-  /// Completes a 7-stage roadmap lesson (+20 XP, streak, activeDays) and
-  /// returns the next unlocked [RoadmapStage] if one is available.
   Future<RoadmapStage?> completeRoadmapStage(int stageIndex) async {
     final activeGoal = state.appState.activeGoal;
     if (!RoadmapStage.isUnlocked(stageIndex, activeGoal)) return null;
@@ -589,14 +600,11 @@ class AuthController extends Notifier<AuthSessionState> {
           }).toList();
 
     final stage = RoadmapStage.all[stageIndex];
-    final now = DateTime.now();
-    final timeStr =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final historyEntry = <String, dynamic>{
       'type': 'stage',
       'title': stage.title,
       'date': today,
-      'time': timeStr,
+      'time': _nowTimeLabel(),
       'xp': 20,
       'minutes': 10,
       if (activeGoal != null) 'goalId': activeGoal.id,
@@ -627,7 +635,6 @@ class AuthController extends Notifier<AuthSessionState> {
     return nextIdx != null ? RoadmapStage.all[nextIdx] : null;
   }
 
-  /// Adds an AI milestone suggestion directly into `todos` or `practices`.
   Future<void> addMilestoneSuggestion({
     required String goalId,
     required String milestoneType,
@@ -635,46 +642,598 @@ class AuthController extends Notifier<AuthSessionState> {
     required String kind,
     required MilestoneActionSuggestion suggestion,
   }) async {
-    final today = FocusPathAppState.todayKey();
-    final common = <String, dynamic>{
-      'id': _makeId('x'),
-      'title': suggestion.title,
-      'priority': suggestion.priority,
-      'duration': suggestion.duration,
-      'done': false,
-      'date': today,
-      'time': '',
-      'createdAt': today,
-      'goalId': goalId,
-      'milestoneType': milestoneType,
-      'milestoneTitle': milestoneTitle,
-    };
-
     if (kind == 'task') {
-      final task = <String, dynamic>{
-        ...common,
-        'notes': suggestion.description,
-        'reminder': false,
-        'reminded': false,
-      };
-      await _persistState(
-        state.appState.copyWith(todos: [task, ...state.appState.todos]),
+      await createTodo(
+        title: suggestion.title,
+        priority: suggestion.priority,
+        date: FocusPathAppState.todayKey(),
+        duration: suggestion.duration,
+        notes: suggestion.description,
+        reminder: false,
+        goalId: goalId,
+        milestoneType: milestoneType,
+        milestoneTitle: milestoneTitle,
       );
     } else {
-      final practice = <String, dynamic>{
-        ...common,
-        'plan': suggestion.description,
-        'cadence': 'daily',
-      };
-      await _persistState(
-        state.appState.copyWith(
-          practices: [practice, ...state.appState.practices],
-        ),
+      await createPractice(
+        title: suggestion.title,
+        priority: suggestion.priority,
+        date: FocusPathAppState.todayKey(),
+        duration: suggestion.duration,
+        cadence: 'daily',
+        plan: suggestion.description,
+        goalId: goalId,
+        milestoneType: milestoneType,
+        milestoneTitle: milestoneTitle,
       );
     }
   }
 
-  /// Updates user profile metadata (username/handle, bio, avatar, daily target).
+  // =========================================================================
+  // PERSONAL + AI TO-DOS (FULL CRUD, CHECKBOXES, XP, REMINDERS)
+  // =========================================================================
+
+  Future<Map<String, dynamic>> createTodo({
+    required String title,
+    String priority = 'medium',
+    String? date,
+    String time = '',
+    int duration = 25,
+    String notes = '',
+    bool reminder = false,
+    String? goalId,
+    String? milestoneType,
+    String? milestoneTitle,
+  }) async {
+    final today = FocusPathAppState.todayKey();
+    final resolvedDate = (date != null && date.isNotEmpty) ? date : today;
+    final id = _makeId('x');
+    final task = <String, dynamic>{
+      'id': id,
+      'title': title.trim(),
+      'priority': const ['high', 'medium', 'low'].contains(priority)
+          ? priority
+          : 'medium',
+      'date': resolvedDate,
+      'time': time.trim(),
+      'duration': duration,
+      'notes': notes.trim(),
+      'reminder': reminder,
+      'done': false,
+      'createdAt': today,
+      'reminded': false,
+      'goalId': goalId ?? state.appState.activeGoal?.id,
+      'milestoneType': ?milestoneType,
+      'milestoneTitle': ?milestoneTitle,
+    };
+
+    await _persistState(
+      state.appState.copyWith(todos: [task, ...state.appState.todos]),
+    );
+
+    if (reminder) {
+      await _scheduleTaskNotification(task);
+    }
+    return task;
+  }
+
+  Future<void> updateTodo({
+    required String id,
+    required String title,
+    required String priority,
+    required String date,
+    required String time,
+    required int duration,
+    required String notes,
+    required bool reminder,
+    String? goalId,
+  }) async {
+    Map<String, dynamic>? updatedItem;
+    final updatedTodos = state.appState.todos.map((item) {
+      if (item['id']?.toString() != id) return item;
+      final next = <String, dynamic>{
+        ...item,
+        'title': title.trim(),
+        'priority': priority,
+        'date': date,
+        'time': time.trim(),
+        'duration': duration,
+        'notes': notes.trim(),
+        'reminder': reminder,
+        'goalId': goalId,
+      };
+      updatedItem = next;
+      return next;
+    }).toList();
+
+    await _persistState(state.appState.copyWith(todos: updatedTodos));
+
+    if (updatedItem != null) {
+      if (reminder) {
+        await _scheduleTaskNotification(updatedItem!);
+      } else {
+        await _notifications.cancelNotification(_notificationIdForItem(id));
+      }
+    }
+  }
+
+  /// Toggles a To-Do checkbox immediately.
+  /// Checking awards +15 XP (first completion), updates goal/milestone progress,
+  /// updates daily streak/activeDays, and syncs to Supabase / Guest storage.
+  Future<CompletionFeedback?> toggleTodo(String id, bool done) async {
+    final idx = state.appState.todos.indexWhere((t) => t['id']?.toString() == id);
+    if (idx == -1) return null;
+
+    final existing = state.appState.todos[idx];
+    if (!done) {
+      final updated = <String, dynamic>{
+        ...existing,
+        'done': false,
+        'completedAt': null,
+      };
+      final nextTodos = List<Map<String, dynamic>>.from(state.appState.todos)
+        ..[idx] = updated;
+      await _persistState(state.appState.copyWith(todos: nextTodos));
+      return null;
+    }
+
+    if (existing['done'] == true) return null;
+
+    final alreadyRewarded = existing['xpAwarded'] == true;
+    final today = FocusPathAppState.todayKey();
+    final updated = <String, dynamic>{
+      ...existing,
+      'done': true,
+      'completedAt': today,
+      'xpAwarded': true,
+      'goalProgressRecorded': true,
+    };
+
+    final nextTodos = List<Map<String, dynamic>>.from(state.appState.todos)
+      ..[idx] = updated;
+    var nextState = state.appState.copyWith(todos: nextTodos);
+
+    RoadmapStage? unlockedStage;
+    var xpGained = 0;
+
+    if (!alreadyRewarded) {
+      xpGained = 15;
+      final historyEntry = <String, dynamic>{
+        'type': 'task',
+        'title': existing['title'] ?? 'Task',
+        'date': today,
+        'time': _nowTimeLabel(),
+        'xp': 15,
+        'minutes': (existing['duration'] as num?)?.toInt() ?? 25,
+        'goalId': existing['goalId'],
+        if (existing['milestoneType'] != null)
+          'milestoneType': existing['milestoneType'],
+      };
+      nextState = nextState.copyWith(
+        xp: nextState.xp + 15,
+        history: [historyEntry, ...nextState.history],
+      );
+
+      final progressResult = _applyGoalProgress(
+        nextState,
+        amount: 15,
+        goalId: existing['goalId']?.toString(),
+        milestoneType: existing['milestoneType']?.toString(),
+      );
+      nextState = progressResult.$1;
+      unlockedStage = progressResult.$2;
+
+      final dailyReward = _applyDailyActivityReward(nextState);
+      nextState = dailyReward.$1;
+      xpGained += dailyReward.$2;
+    }
+
+    await _notifications.cancelNotification(_notificationIdForItem(id));
+    await _persistState(nextState);
+    return CompletionFeedback(
+      xpEarned: xpGained,
+      unlockedStage: unlockedStage,
+    );
+  }
+
+  Future<void> deleteTodo(String id) async {
+    final nextTodos =
+        state.appState.todos.where((t) => t['id']?.toString() != id).toList();
+    await _notifications.cancelNotification(_notificationIdForItem(id));
+    await _persistState(state.appState.copyWith(todos: nextTodos));
+  }
+
+  Future<bool> scheduleTodoReminder(String id) async {
+    final idx = state.appState.todos.indexWhere((t) => t['id']?.toString() == id);
+    if (idx == -1) return false;
+    final updated = <String, dynamic>{
+      ...state.appState.todos[idx],
+      'reminder': true,
+    };
+    final nextTodos = List<Map<String, dynamic>>.from(state.appState.todos)
+      ..[idx] = updated;
+    await _persistState(state.appState.copyWith(todos: nextTodos));
+    return _scheduleTaskNotification(updated);
+  }
+
+  Future<bool> _scheduleTaskNotification(Map<String, dynamic> task) async {
+    final dateStr = (task['date'] ?? FocusPathAppState.todayKey()).toString();
+    final timeStr = (task['time'] ?? '').toString().trim();
+    final id = (task['id'] ?? '').toString();
+    final title = (task['title'] ?? 'FocusPath task').toString();
+
+    final parsedDate = DateTime.tryParse(dateStr) ?? DateTime.now();
+    int hour = 9;
+    int minute = 0;
+    if (timeStr.contains(':')) {
+      final parts = timeStr.split(':');
+      hour = int.tryParse(parts[0]) ?? 9;
+      minute = int.tryParse(parts[1]) ?? 0;
+    }
+    var scheduledAt = DateTime(
+      parsedDate.year,
+      parsedDate.month,
+      parsedDate.day,
+      hour,
+      minute,
+    );
+    if (!scheduledAt.isAfter(DateTime.now())) {
+      scheduledAt = DateTime.now().add(const Duration(minutes: 1));
+    }
+
+    try {
+      await _notifications.requestAndroidPermissions();
+      await _notifications.scheduleItemReminder(
+        id: _notificationIdForItem(id),
+        scheduledAt: scheduledAt,
+        title: 'FocusPath reminder',
+        body: title,
+        payload: 'todo:$id',
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // =========================================================================
+  // PRACTICE SESSIONS (FULL CRUD, CHECKBOXES, XP, MILESTONE PROGRESS)
+  // =========================================================================
+
+  Future<Map<String, dynamic>> createPractice({
+    required String title,
+    String priority = 'medium',
+    String? date,
+    String time = '',
+    int duration = 25,
+    String cadence = 'daily',
+    String plan = '',
+    String? goalId,
+    String? milestoneType,
+    String? milestoneTitle,
+  }) async {
+    final today = FocusPathAppState.todayKey();
+    final resolvedDate = (date != null && date.isNotEmpty) ? date : today;
+    final session = <String, dynamic>{
+      'id': _makeId('p'),
+      'title': title.trim(),
+      'priority': const ['high', 'medium', 'low'].contains(priority)
+          ? priority
+          : 'medium',
+      'date': resolvedDate,
+      'time': time.trim(),
+      'duration': duration,
+      'cadence': cadence,
+      'plan': plan.trim(),
+      'done': false,
+      'createdAt': today,
+      'goalId': goalId ?? state.appState.activeGoal?.id,
+      'milestoneType': ?milestoneType,
+      'milestoneTitle': ?milestoneTitle,
+    };
+
+    await _persistState(
+      state.appState.copyWith(practices: [session, ...state.appState.practices]),
+    );
+    return session;
+  }
+
+  Future<void> updatePractice({
+    required String id,
+    required String title,
+    required String priority,
+    required String date,
+    required String time,
+    required int duration,
+    required String cadence,
+    required String plan,
+    String? goalId,
+  }) async {
+    final updated = state.appState.practices.map((item) {
+      if (item['id']?.toString() != id) return item;
+      return <String, dynamic>{
+        ...item,
+        'title': title.trim(),
+        'priority': priority,
+        'date': date,
+        'time': time.trim(),
+        'duration': duration,
+        'cadence': cadence,
+        'plan': plan.trim(),
+        'goalId': goalId,
+      };
+    }).toList();
+
+    await _persistState(state.appState.copyWith(practices: updated));
+  }
+
+  /// Toggles a Practice session checkbox / completion state (+10 XP on first completion).
+  Future<CompletionFeedback?> togglePractice(String id, bool done) async {
+    final idx =
+        state.appState.practices.indexWhere((p) => p['id']?.toString() == id);
+    if (idx == -1) return null;
+
+    final existing = state.appState.practices[idx];
+    if (!done) {
+      final updated = <String, dynamic>{
+        ...existing,
+        'done': false,
+        'completedAt': null,
+      };
+      final next = List<Map<String, dynamic>>.from(state.appState.practices)
+        ..[idx] = updated;
+      await _persistState(state.appState.copyWith(practices: next));
+      return null;
+    }
+
+    if (existing['done'] == true) return null;
+
+    final alreadyRewarded = existing['xpAwarded'] == true;
+    final today = FocusPathAppState.todayKey();
+    final updated = <String, dynamic>{
+      ...existing,
+      'done': true,
+      'completedAt': today,
+      'xpAwarded': true,
+      'goalProgressRecorded': true,
+    };
+
+    final next = List<Map<String, dynamic>>.from(state.appState.practices)
+      ..[idx] = updated;
+    var nextState = state.appState.copyWith(practices: next);
+
+    RoadmapStage? unlockedStage;
+    var xpGained = 0;
+
+    if (!alreadyRewarded) {
+      xpGained = 10;
+      final historyEntry = <String, dynamic>{
+        'type': 'practice',
+        'title': existing['title'] ?? 'Practice session',
+        'date': today,
+        'time': _nowTimeLabel(),
+        'xp': 10,
+        'minutes': (existing['duration'] as num?)?.toInt() ?? 25,
+        'goalId': existing['goalId'],
+        if (existing['milestoneType'] != null)
+          'milestoneType': existing['milestoneType'],
+      };
+      nextState = nextState.copyWith(
+        xp: nextState.xp + 10,
+        history: [historyEntry, ...nextState.history],
+      );
+
+      final progressResult = _applyGoalProgress(
+        nextState,
+        amount: 10,
+        goalId: existing['goalId']?.toString(),
+        milestoneType: existing['milestoneType']?.toString(),
+      );
+      nextState = progressResult.$1;
+      unlockedStage = progressResult.$2;
+
+      final dailyReward = _applyDailyActivityReward(nextState);
+      nextState = dailyReward.$1;
+      xpGained += dailyReward.$2;
+    }
+
+    await _persistState(nextState);
+    return CompletionFeedback(
+      xpEarned: xpGained,
+      unlockedStage: unlockedStage,
+    );
+  }
+
+  Future<void> deletePractice(String id) async {
+    final next = state.appState.practices
+        .where((p) => p['id']?.toString() != id)
+        .toList();
+    await _persistState(state.appState.copyWith(practices: next));
+  }
+
+  // =========================================================================
+  // DAILY PLAN, HABITS, FOCUS SHIELD & WEEKLY REVIEW
+  // =========================================================================
+
+  Future<String?> addDailyTask(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return 'Write a task first.';
+    if (state.appState.daily.tasks.length >= 3) {
+      return 'Your daily top 3 stays focused. Add more tasks in the To-Do tab.';
+    }
+    final nextTasks = [
+      ...state.appState.daily.tasks,
+      DailyTaskItem(text: trimmed, done: false),
+    ];
+    await _persistState(
+      state.appState.copyWith(
+        daily: state.appState.daily.copyWith(tasks: nextTasks),
+      ),
+    );
+    return null;
+  }
+
+  Future<void> toggleDailyTask(int index, bool done) async {
+    final tasks = List<DailyTaskItem>.from(state.appState.daily.tasks);
+    if (index < 0 || index >= tasks.length) return;
+    tasks[index] = tasks[index].copyWith(done: done);
+
+    var nextState = state.appState.copyWith(
+      daily: state.appState.daily.copyWith(tasks: tasks),
+    );
+    if (done) {
+      nextState = _applyDailyActivityReward(nextState).$1;
+    }
+    await _persistState(nextState);
+  }
+
+  Future<void> removeDailyTask(int index) async {
+    final tasks = List<DailyTaskItem>.from(state.appState.daily.tasks);
+    if (index < 0 || index >= tasks.length) return;
+    tasks.removeAt(index);
+    await _persistState(
+      state.appState.copyWith(
+        daily: state.appState.daily.copyWith(tasks: tasks),
+      ),
+    );
+  }
+
+  Future<void> updateDailySettings({
+    int? blockTime,
+    String? energy,
+    String? blockNote,
+    String? sound,
+  }) async {
+    await _persistState(
+      state.appState.copyWith(
+        minutesTarget: blockTime ?? state.appState.minutesTarget,
+        sound: sound ?? state.appState.sound,
+        daily: state.appState.daily.copyWith(
+          blockTime: blockTime,
+          energy: energy,
+          blockNote: blockNote,
+        ),
+      ),
+    );
+  }
+
+  Future<void> toggleHabit(String key, bool value) async {
+    final updated = Map<String, bool>.from(state.appState.habits)
+      ..[key] = value;
+    await _persistState(state.appState.copyWith(habits: updated));
+  }
+
+  Future<void> toggleShieldChecklist(String key, bool value) async {
+    final updated = Map<String, bool>.from(state.appState.shield)
+      ..[key] = value;
+    await _persistState(state.appState.copyWith(shield: updated));
+  }
+
+  Future<void> recordFocusPause() async {
+    final hourKey = '${DateTime.now().hour}';
+    final updatedPauseByHour = Map<String, int>.from(state.appState.pauseByHour)
+      ..[hourKey] = (state.appState.pauseByHour[hourKey] ?? 0) + 1;
+
+    await _persistState(
+      state.appState.copyWith(
+        pauseCount: state.appState.pauseCount + 1,
+        pauseByHour: updatedPauseByHour,
+      ),
+    );
+  }
+
+  Future<CompletionFeedback> completeFocusSession({
+    required String title,
+    required int durationMinutes,
+    required bool interrupted,
+    String? linkedItemId,
+    String? linkedItemType,
+  }) async {
+    final today = FocusPathAppState.todayKey();
+    final hourKey = '${DateTime.now().hour}';
+    final sessionXp = interrupted ? 5 : 10;
+
+    final updatedFocusByHour = Map<String, int>.from(state.appState.focusByHour)
+      ..[hourKey] = (state.appState.focusByHour[hourKey] ?? 0) + 1;
+
+    final historyEntry = <String, dynamic>{
+      'type': linkedItemType ?? 'focus',
+      'title': title,
+      'date': today,
+      'time': _nowTimeLabel(),
+      'xp': sessionXp,
+      'minutes': durationMinutes,
+      'taskId': ?linkedItemId,
+      if (state.appState.activeGoal != null)
+        'goalId': state.appState.activeGoal!.id,
+    };
+
+    var nextState = state.appState.copyWith(
+      focusSessions: state.appState.focusSessions + 1,
+      xp: state.appState.xp + sessionXp,
+      focusByHour: updatedFocusByHour,
+      history: [historyEntry, ...state.appState.history],
+    );
+
+    final dailyReward = _applyDailyActivityReward(nextState);
+    nextState = dailyReward.$1;
+    var totalXp = sessionXp + dailyReward.$2;
+
+    final progressRes = _applyGoalProgress(
+      nextState,
+      amount: sessionXp,
+      goalId: state.appState.activeGoal?.id,
+    );
+    nextState = progressRes.$1;
+    RoadmapStage? unlockedStage = progressRes.$2;
+
+    await _persistState(nextState);
+
+    if (linkedItemId != null && linkedItemType == 'task') {
+      final todoFeedback = await toggleTodo(linkedItemId, true);
+      if (todoFeedback != null) {
+        totalXp += todoFeedback.xpEarned;
+        unlockedStage ??= todoFeedback.unlockedStage;
+      }
+    } else if (linkedItemId != null && linkedItemType == 'practice') {
+      final practiceFeedback = await togglePractice(linkedItemId, true);
+      if (practiceFeedback != null) {
+        totalXp += practiceFeedback.xpEarned;
+        unlockedStage ??= practiceFeedback.unlockedStage;
+      }
+    }
+
+    return CompletionFeedback(
+      xpEarned: totalXp,
+      unlockedStage: unlockedStage,
+    );
+  }
+
+  Future<void> saveWeeklyReview({
+    required String wins,
+    required String blocks,
+    required String energy,
+    required String next,
+    required String restPlan,
+  }) async {
+    await _persistState(
+      state.appState.copyWith(
+        review: WeeklyReviewState(
+          wins: wins.trim(),
+          blocks: blocks.trim(),
+          energy: energy.trim(),
+          next: next.trim(),
+          restPlan: restPlan.trim(),
+          savedAt: FocusPathAppState.todayKey(),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // PROFILE & CO-OP SHARED GOALS SYNC
+  // =========================================================================
+
   Future<void> updateProfile({
     String? handle,
     String? bio,
@@ -705,9 +1264,6 @@ class AuthController extends Notifier<AuthSessionState> {
     );
   }
 
-  /// Mirrors `syncSharedGoals(partnerships)` from `Frontend/app.js`:
-  /// ensures every accepted Co-Op Study Partnership appears in `goals` under
-  /// `category: "Shared Goal"` with up-to-date shared weekly XP & partner streak.
   Future<bool> syncSharedGoalsFromPartnerships(
     List<PartnerInvitation> partnerships,
   ) async {
@@ -815,8 +1371,117 @@ class AuthController extends Notifier<AuthSessionState> {
     return changed;
   }
 
-  /// Writes updated state immediately to UI + local storage, and for
-  /// authenticated accounts enqueues an atomic `PUT /api/state` cloud sync.
+  // =========================================================================
+  // INTERNAL PROGRESSION & SYNC HELPERS (MIRRORING Frontend/app.js)
+  // =========================================================================
+
+  (FocusPathAppState, int) _applyDailyActivityReward(
+    FocusPathAppState current,
+  ) {
+    final today = FocusPathAppState.todayKey();
+    final updatedDays = <String>{...current.activeDays, today}.toList();
+    if (current.lastRewardDate == today) {
+      return (current.copyWith(activeDays: updatedDays), 0);
+    }
+
+    var nextStreak = 1;
+    final lastReward = current.lastRewardDate;
+    if (lastReward != null && lastReward.isNotEmpty) {
+      final prev = DateTime.tryParse('${lastReward}T12:00:00');
+      final cur = DateTime.tryParse('${today}T12:00:00');
+      if (prev != null && cur != null && cur.difference(prev).inDays == 1) {
+        nextStreak = current.streak + 1;
+      }
+    }
+
+    return (
+      current.copyWith(
+        activeDays: updatedDays,
+        streak: nextStreak,
+        lastRewardDate: today,
+        lastDone: today,
+        xp: current.xp + 5,
+      ),
+      5,
+    );
+  }
+
+  (FocusPathAppState, RoadmapStage?) _applyGoalProgress(
+    FocusPathAppState current, {
+    required int amount,
+    String? goalId,
+    String? milestoneType,
+  }) {
+    if (current.goals.isEmpty) return (current, null);
+    final targetId = goalId ?? current.activeGoalId ?? current.goals.first.id;
+    var idx = current.goals.indexWhere((g) => g.id == targetId);
+    if (idx == -1) idx = 0;
+
+    final goal = current.goals[idx];
+    final prevShort = goal.shortProgress;
+    final prevMid = goal.midProgress;
+    var shortP = goal.shortProgress;
+    var midP = goal.midProgress;
+    var longP = goal.longProgress;
+
+    if (milestoneType == 'short') {
+      shortP = (shortP + 12).clamp(0.0, 100.0);
+    } else if (milestoneType == 'mid') {
+      if (shortP < 100) {
+        shortP = (shortP + 12).clamp(0.0, 100.0);
+      } else {
+        midP = (midP + 5).clamp(0.0, 100.0);
+        longP = (longP + 0.625).clamp(0.0, 100.0);
+      }
+    } else if (milestoneType == 'long') {
+      if (midP >= 40) {
+        longP = (longP + 0.625).clamp(0.0, 100.0);
+      }
+    } else if (shortP < 100) {
+      shortP = (shortP + 12).clamp(0.0, 100.0);
+    } else {
+      midP = (midP + 5).clamp(0.0, 100.0);
+      longP = (longP + 0.625).clamp(0.0, 100.0);
+    }
+
+    int? newlyUnlockedIndex;
+    if (prevShort < 100 && shortP >= 100) {
+      newlyUnlockedIndex = 2;
+    } else if (prevMid < 40 && midP >= 40) {
+      newlyUnlockedIndex = 3;
+    } else if (prevMid < 50 && midP >= 50) {
+      newlyUnlockedIndex = 4;
+    } else if (prevMid < 60 && midP >= 60) {
+      newlyUnlockedIndex = 6;
+    }
+
+    final allDone = shortP >= 100 && midP >= 100 && longP >= 100;
+    final updatedGoal = goal.copyWith(
+      goalXp: goal.goalXp + amount,
+      shortProgress: shortP,
+      midProgress: midP,
+      longProgress: longP,
+      progress: longP,
+      status: allDone ? 'done' : goal.status,
+      completedStages: allDone
+          ? const [0, 1, 2, 3, 4, 5, 6]
+          : goal.completedStages,
+    );
+
+    final updatedGoals = List<GoalSummary>.from(current.goals)
+      ..[idx] = updatedGoal;
+
+    return (
+      current.copyWith(
+        goals: updatedGoals,
+        completedStages: updatedGoal.id == current.activeGoalId
+            ? updatedGoal.completedStages
+            : current.completedStages,
+      ),
+      newlyUnlockedIndex != null ? RoadmapStage.all[newlyUnlockedIndex] : null,
+    );
+  }
+
   Future<void> _persistState(FocusPathAppState nextState) async {
     state = state.copyWith(appState: nextState);
 
@@ -881,7 +1546,6 @@ class AuthController extends Notifier<AuthSessionState> {
       clearInfo: true,
     );
 
-    // Hydrate from Vercel GET /api/state. Brand-new accounts return null and stay empty.
     try {
       final remote = await _stateRepository.fetchRemoteState();
       final hydrated = _resolveAuthenticatedState(
@@ -913,8 +1577,6 @@ class AuthController extends Notifier<AuthSessionState> {
     }
   }
 
-  /// Ensures authenticated accounts always hydrate with real remote data or a
-  /// clean empty state (`0` goals, `0` XP, `0` streak) — never guest demo data.
   FocusPathAppState _resolveAuthenticatedState({
     required AuthAccount account,
     required FocusPathAppState? remote,

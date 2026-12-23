@@ -43,14 +43,19 @@ class FocusPathBrandMark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         mark,
-        const SizedBox(width: 10),
-        Text(
-          'FocusPath',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
-                color: FocusPathColors.ink,
-              ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            'FocusPath',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: size <= 34 ? 17 : 20,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                  color: FocusPathColors.ink,
+                ),
+          ),
         ),
       ],
     );

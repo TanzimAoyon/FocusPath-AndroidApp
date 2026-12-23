@@ -52,6 +52,138 @@ class UserProfileState {
   }
 }
 
+class DailyTaskItem {
+  const DailyTaskItem({
+    required this.text,
+    this.done = false,
+  });
+
+  factory DailyTaskItem.fromJson(Map<String, dynamic> json) {
+    return DailyTaskItem(
+      text: (json['text'] ?? '').toString(),
+      done: json['done'] == true,
+    );
+  }
+
+  final String text;
+  final bool done;
+
+  DailyTaskItem copyWith({String? text, bool? done}) => DailyTaskItem(
+        text: text ?? this.text,
+        done: done ?? this.done,
+      );
+
+  Map<String, dynamic> toJson() => {'text': text, 'done': done};
+}
+
+class DailyPlanState {
+  const DailyPlanState({
+    this.tasks = const [],
+    this.blockTime = 25,
+    this.energy = 'medium',
+    this.blockNote = '',
+  });
+
+  factory DailyPlanState.fromJson(Map<String, dynamic> json) {
+    final rawTasks = json['tasks'];
+    return DailyPlanState(
+      tasks: rawTasks is List
+          ? rawTasks
+              .whereType<Map<String, dynamic>>()
+              .map(DailyTaskItem.fromJson)
+              .toList()
+          : const [],
+      blockTime: int.tryParse('${json['blockTime'] ?? 25}') ?? 25,
+      energy: (json['energy'] ?? 'medium').toString(),
+      blockNote: (json['blockNote'] ?? '').toString(),
+    );
+  }
+
+  final List<DailyTaskItem> tasks;
+  final int blockTime;
+  final String energy;
+  final String blockNote;
+
+  int get completedCount => tasks.where((t) => t.done).length;
+
+  DailyPlanState copyWith({
+    List<DailyTaskItem>? tasks,
+    int? blockTime,
+    String? energy,
+    String? blockNote,
+  }) {
+    return DailyPlanState(
+      tasks: tasks ?? this.tasks,
+      blockTime: blockTime ?? this.blockTime,
+      energy: energy ?? this.energy,
+      blockNote: blockNote ?? this.blockNote,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'tasks': tasks.map((t) => t.toJson()).toList(),
+        'blockTime': '$blockTime',
+        'energy': energy,
+        'blockNote': blockNote,
+      };
+}
+
+class WeeklyReviewState {
+  const WeeklyReviewState({
+    this.wins = '',
+    this.blocks = '',
+    this.energy = '',
+    this.next = '',
+    this.restPlan = '',
+    this.savedAt,
+  });
+
+  factory WeeklyReviewState.fromJson(Map<String, dynamic> json) {
+    return WeeklyReviewState(
+      wins: (json['wins'] ?? '').toString(),
+      blocks: (json['blocks'] ?? '').toString(),
+      energy: (json['energy'] ?? '').toString(),
+      next: (json['next'] ?? '').toString(),
+      restPlan: (json['restPlan'] ?? json['rest'] ?? '').toString(),
+      savedAt: json['savedAt']?.toString(),
+    );
+  }
+
+  final String wins;
+  final String blocks;
+  final String energy;
+  final String next;
+  final String restPlan;
+  final String? savedAt;
+
+  WeeklyReviewState copyWith({
+    String? wins,
+    String? blocks,
+    String? energy,
+    String? next,
+    String? restPlan,
+    String? savedAt,
+  }) {
+    return WeeklyReviewState(
+      wins: wins ?? this.wins,
+      blocks: blocks ?? this.blocks,
+      energy: energy ?? this.energy,
+      next: next ?? this.next,
+      restPlan: restPlan ?? this.restPlan,
+      savedAt: savedAt ?? this.savedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'wins': wins,
+        'blocks': blocks,
+        'energy': energy,
+        'next': next,
+        'restPlan': restPlan,
+        if (savedAt != null) 'savedAt': savedAt,
+      };
+}
+
 class GoalLogEntry {
   const GoalLogEntry({
     required this.date,
@@ -539,15 +671,30 @@ class FocusPathAppState {
     this.xp = 0,
     this.streak = 0,
     this.lastDone,
+    this.lastRewardDate,
     this.focusSessions = 0,
     this.pauseCount = 0,
     this.minutesTarget = 25,
+    this.sound = 'silence',
     this.completedStages = const [],
     this.activeDays = const [],
     this.stageNotes = const {},
     this.stepChecks = const {},
     this.focusByHour = const {},
     this.pauseByHour = const {},
+    this.daily = const DailyPlanState(),
+    this.habits = const {
+      'social': false,
+      'errands': false,
+      'sleep': false,
+      'break': false,
+    },
+    this.shield = const {
+      'focusMode': false,
+      'dnd': false,
+      'ready': false,
+    },
+    this.review = const WeeklyReviewState(),
     this.goals = const [],
     this.activeGoalId,
     this.todos = const [],
@@ -573,15 +720,30 @@ class FocusPathAppState {
       xp: 0,
       streak: 0,
       lastDone: null,
+      lastRewardDate: null,
       focusSessions: 0,
       pauseCount: 0,
       minutesTarget: 25,
+      sound: 'silence',
       completedStages: const [],
       activeDays: const [],
       stageNotes: const {},
       stepChecks: const {},
       focusByHour: const {},
       pauseByHour: const {},
+      daily: const DailyPlanState(),
+      habits: const {
+        'social': false,
+        'errands': false,
+        'sleep': false,
+        'break': false,
+      },
+      shield: const {
+        'focusMode': false,
+        'dnd': false,
+        'ready': false,
+      },
+      review: const WeeklyReviewState(),
       goals: const [],
       activeGoalId: null,
       todos: const [],
@@ -590,34 +752,8 @@ class FocusPathAppState {
       extraFields: const {
         'stageStepNotes': <String, dynamic>{},
         'goalProgressLogs': <String, dynamic>{},
-        'daily': <String, dynamic>{
-          'tasks': <dynamic>[],
-          'blockTime': '25',
-          'energy': 'medium',
-          'blockNote': '',
-        },
-        'habits': <String, dynamic>{
-          'social': false,
-          'errands': false,
-          'sleep': false,
-          'break': false,
-        },
-        'review': <String, dynamic>{
-          'wins': '',
-          'blocks': '',
-          'energy': '',
-          'next': '',
-          'restPlan': '',
-        },
-        'sound': 'none',
-        'shield': <String, dynamic>{
-          'focusMode': false,
-          'dnd': false,
-          'ready': false,
-        },
         'todoFilter': 'today',
         'practiceFilter': 'today',
-        'lastRewardDate': null,
       },
     );
   }
@@ -657,9 +793,11 @@ class FocusPathAppState {
       xp: 420,
       streak: 5,
       lastDone: today,
+      lastRewardDate: today,
       focusSessions: 7,
       pauseCount: 2,
       minutesTarget: 25,
+      sound: 'rain',
       completedStages: const [0, 1, 2],
       activeDays: activeDays,
       stageNotes: const {
@@ -669,6 +807,34 @@ class FocusPathAppState {
       },
       focusByHour: const {'9': 3, '10': 2, '14': 2, '20': 1},
       pauseByHour: const {'14': 1, '20': 1},
+      daily: const DailyPlanState(
+        tasks: [
+          DailyTaskItem(text: 'Finish portfolio wireframe', done: true),
+          DailyTaskItem(text: 'Practice Dart async patterns', done: false),
+          DailyTaskItem(text: 'Review database schema', done: false),
+        ],
+        blockTime: 25,
+        energy: 'high',
+        blockNote: 'Finish portfolio wireframe',
+      ),
+      habits: const {
+        'social': true,
+        'errands': false,
+        'sleep': true,
+        'break': true,
+      },
+      shield: const {
+        'focusMode': true,
+        'dnd': false,
+        'ready': true,
+      },
+      review: const WeeklyReviewState(
+        wins: 'Built a consistent morning routine.',
+        blocks: 'Phone notifications interrupted two study blocks.',
+        energy: 'Mornings before 11 am.',
+        next: 'Keep the phone out of reach for 25-minute blocks.',
+        restPlan: 'Keep Sundays light and resume Monday.',
+      ),
       activeGoalId: 'demo-goal-1',
       goals: [
         GoalSummary(
@@ -816,6 +982,19 @@ class FocusPathAppState {
           'done': false,
           'createdAt': today,
         },
+        {
+          'id': 'demo-task-3',
+          'goalId': 'demo-goal-1',
+          'title': 'Review database schema',
+          'priority': 'low',
+          'date': tomorrow,
+          'time': '11:00',
+          'duration': 40,
+          'notes': 'Check Supabase RLS policies',
+          'reminder': false,
+          'done': false,
+          'createdAt': today,
+        },
       ],
       practices: [
         {
@@ -826,6 +1005,7 @@ class FocusPathAppState {
           'duration': 25,
           'priority': 'medium',
           'date': today,
+          'time': '16:00',
           'plan': 'Build one widget from scratch without referencing templates.',
           'done': false,
         },
@@ -840,15 +1020,21 @@ class FocusPathAppState {
       'xp',
       'streak',
       'lastDone',
+      'lastRewardDate',
       'focusSessions',
       'pauseCount',
       'minutes',
+      'sound',
       'completed',
       'activeDays',
       'stageNotes',
       'stepChecks',
       'focusByHour',
       'pauseByHour',
+      'daily',
+      'habits',
+      'shield',
+      'review',
       'goals',
       'activeGoalId',
       'todos',
@@ -868,12 +1054,17 @@ class FocusPathAppState {
       };
     }
 
-    Map<String, bool> parseBoolMap(dynamic raw) {
-      if (raw is! Map) return const {};
-      return {
-        for (final entry in raw.entries)
-          entry.key.toString(): entry.value == true,
-      };
+    Map<String, bool> parseBoolMap(
+      dynamic raw,
+      Map<String, bool> defaults,
+    ) {
+      final result = Map<String, bool>.from(defaults);
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          result[entry.key.toString()] = entry.value == true;
+        }
+      }
+      return result;
     }
 
     Map<String, int> parseIntMap(dynamic raw) {
@@ -885,6 +1076,8 @@ class FocusPathAppState {
     }
 
     final profileMap = json['profile'];
+    final dailyMap = json['daily'];
+    final reviewMap = json['review'];
     final rawGoals = json['goals'];
     final rawCompleted = json['completed'];
     final rawActiveDays = json['activeDays'];
@@ -899,9 +1092,11 @@ class FocusPathAppState {
       xp: (json['xp'] as num?)?.toInt() ?? 0,
       streak: (json['streak'] as num?)?.toInt() ?? 0,
       lastDone: json['lastDone']?.toString(),
+      lastRewardDate: json['lastRewardDate']?.toString(),
       focusSessions: (json['focusSessions'] as num?)?.toInt() ?? 0,
       pauseCount: (json['pauseCount'] as num?)?.toInt() ?? 0,
       minutesTarget: int.tryParse('${json['minutes'] ?? 25}') ?? 25,
+      sound: (json['sound'] ?? 'silence').toString(),
       completedStages: rawCompleted is List
           ? rawCompleted.whereType<num>().map((e) => e.toInt()).toList()
           : const [],
@@ -909,9 +1104,26 @@ class FocusPathAppState {
           ? rawActiveDays.map((e) => e.toString()).toList()
           : const [],
       stageNotes: parseStringMap(json['stageNotes']),
-      stepChecks: parseBoolMap(json['stepChecks']),
+      stepChecks: parseBoolMap(json['stepChecks'], const {}),
       focusByHour: parseIntMap(json['focusByHour']),
       pauseByHour: parseIntMap(json['pauseByHour']),
+      daily: dailyMap is Map<String, dynamic>
+          ? DailyPlanState.fromJson(dailyMap)
+          : const DailyPlanState(),
+      habits: parseBoolMap(json['habits'], const {
+        'social': false,
+        'errands': false,
+        'sleep': false,
+        'break': false,
+      }),
+      shield: parseBoolMap(json['shield'], const {
+        'focusMode': false,
+        'dnd': false,
+        'ready': false,
+      }),
+      review: reviewMap is Map<String, dynamic>
+          ? WeeklyReviewState.fromJson(reviewMap)
+          : const WeeklyReviewState(),
       goals: rawGoals is List
           ? rawGoals
               .whereType<Map<String, dynamic>>()
@@ -936,15 +1148,21 @@ class FocusPathAppState {
   final int xp;
   final int streak;
   final String? lastDone;
+  final String? lastRewardDate;
   final int focusSessions;
   final int pauseCount;
   final int minutesTarget;
+  final String sound;
   final List<int> completedStages;
   final List<String> activeDays;
   final Map<String, String> stageNotes;
   final Map<String, bool> stepChecks;
   final Map<String, int> focusByHour;
   final Map<String, int> pauseByHour;
+  final DailyPlanState daily;
+  final Map<String, bool> habits;
+  final Map<String, bool> shield;
+  final WeeklyReviewState review;
   final List<GoalSummary> goals;
   final String? activeGoalId;
   final List<Map<String, dynamic>> todos;
@@ -958,6 +1176,9 @@ class FocusPathAppState {
       '${dt.day.toString().padLeft(2, '0')}';
 
   static String todayKey() => formatDateKey(DateTime.now());
+
+  static String plusDaysKey(int days) =>
+      formatDateKey(DateTime.now().add(Duration(days: days)));
 
   int get openTodoCount => todos.where((item) => item['done'] != true).length;
   int get completedTodoCount =>
@@ -988,15 +1209,21 @@ class FocusPathAppState {
         'xp': xp,
         'streak': streak,
         'lastDone': lastDone,
+        'lastRewardDate': lastRewardDate,
         'focusSessions': focusSessions,
         'pauseCount': pauseCount,
         'minutes': '$minutesTarget',
+        'sound': sound,
         'completed': completedStages,
         'activeDays': activeDays,
         'stageNotes': stageNotes,
         'stepChecks': stepChecks,
         'focusByHour': focusByHour,
         'pauseByHour': pauseByHour,
+        'daily': daily.toJson(),
+        'habits': habits,
+        'shield': shield,
+        'review': review.toJson(),
         'goals': goals.map((g) => g.toJson()).toList(),
         'activeGoalId': activeGoalId,
         'todos': todos,
@@ -1009,15 +1236,21 @@ class FocusPathAppState {
     int? xp,
     int? streak,
     String? lastDone,
+    String? lastRewardDate,
     int? focusSessions,
     int? pauseCount,
     int? minutesTarget,
+    String? sound,
     List<int>? completedStages,
     List<String>? activeDays,
     Map<String, String>? stageNotes,
     Map<String, bool>? stepChecks,
     Map<String, int>? focusByHour,
     Map<String, int>? pauseByHour,
+    DailyPlanState? daily,
+    Map<String, bool>? habits,
+    Map<String, bool>? shield,
+    WeeklyReviewState? review,
     List<GoalSummary>? goals,
     String? activeGoalId,
     bool clearActiveGoalId = false,
@@ -1031,15 +1264,21 @@ class FocusPathAppState {
       xp: xp ?? this.xp,
       streak: streak ?? this.streak,
       lastDone: lastDone ?? this.lastDone,
+      lastRewardDate: lastRewardDate ?? this.lastRewardDate,
       focusSessions: focusSessions ?? this.focusSessions,
       pauseCount: pauseCount ?? this.pauseCount,
       minutesTarget: minutesTarget ?? this.minutesTarget,
+      sound: sound ?? this.sound,
       completedStages: completedStages ?? this.completedStages,
       activeDays: activeDays ?? this.activeDays,
       stageNotes: stageNotes ?? this.stageNotes,
       stepChecks: stepChecks ?? this.stepChecks,
       focusByHour: focusByHour ?? this.focusByHour,
       pauseByHour: pauseByHour ?? this.pauseByHour,
+      daily: daily ?? this.daily,
+      habits: habits ?? this.habits,
+      shield: shield ?? this.shield,
+      review: review ?? this.review,
       goals: goals ?? this.goals,
       activeGoalId:
           clearActiveGoalId ? null : (activeGoalId ?? this.activeGoalId),
