@@ -53,7 +53,7 @@ class FocusPathBrandMark extends StatelessWidget {
                   fontSize: size <= 34 ? 17 : 20,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
-                  color: FocusPathColors.ink,
+                  color: context.fp.ink,
                 ),
           ),
         ),

@@ -260,18 +260,19 @@ class _GuestBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: FocusPathColors.streakBackground,
+        color: fp.streakBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: FocusPathColors.streakBorder),
+        border: Border.all(color: fp.streakBorder),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.offline_pin_outlined,
-            color: FocusPathColors.streakForeground,
+            color: fp.streakFg,
             size: 20,
           ),
           const SizedBox(width: 10),
@@ -279,7 +280,7 @@ class _GuestBanner extends StatelessWidget {
             child: Text(
               'Guest Mode — sample data stays on this device and is never synced.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: FocusPathColors.ink,
+                color: fp.ink,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -319,17 +320,18 @@ class _PendingPartnerInviteBanner extends StatelessWidget {
         ? '@${invite.senderUsername}'
         : '';
 
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: FocusPathColors.creamBackground,
+        color: fp.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: FocusPathColors.primaryGreen, width: 1.8),
-        boxShadow: const [
+        border: Border.all(color: FocusPathColors.freshLeafGreen, width: 1.8),
+        boxShadow: [
           BoxShadow(
-            color: FocusPathColors.cardShadow,
+            color: fp.cardShadow,
             blurRadius: 18,
-            offset: Offset(0, 8),
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -364,7 +366,7 @@ class _PendingPartnerInviteBanner extends StatelessWidget {
           Text(
             'Shared goal: ${invite.goalTitle}',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: FocusPathColors.ink,
+              color: fp.ink,
             ),
           ),
           const SizedBox(height: 12),
@@ -474,20 +476,20 @@ class _WeeklyActivityCard extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isOn
-                    ? FocusPathColors.weekDotActiveBg
-                    : FocusPathColors.weekDotIdleBg,
+                    ? context.fp.weekDotActiveBg
+                    : context.fp.weekDotIdleBg,
               ),
               alignment: Alignment.center,
               child: isOn
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: FocusPathColors.webDeepGreen,
+                      color: context.fp.accentGreen,
                     )
                   : Text(
                       '${date.day}',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: FocusPathColors.weekDotIdleInk,
+                        color: context.fp.weekDotIdleInk,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

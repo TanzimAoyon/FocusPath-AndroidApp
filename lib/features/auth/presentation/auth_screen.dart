@@ -70,9 +70,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final theme = Theme.of(context);
+    final fp = context.fp;
 
     return Scaffold(
-      backgroundColor: FocusPathColors.softSageBackground,
+      backgroundColor: fp.softCanvas,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -82,14 +83,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: FocusPathColors.cardSurface,
+                  color: fp.card,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: FocusPathColors.borderLine),
-                  boxShadow: const [
+                  border: Border.all(color: fp.border),
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x0D20372D),
+                      color: fp.cardShadow,
                       blurRadius: 24,
-                      offset: Offset(0, 12),
+                      offset: const Offset(0, 12),
                     ),
                   ],
                 ),
@@ -304,10 +305,15 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor =
-        isError ? FocusPathColors.errorSurface : FocusPathColors.softMint;
-    final fgColor =
-        isError ? FocusPathColors.errorCoral : FocusPathColors.deepForestGreen;
+    final isDark = context.fp.isDark;
+    final bgColor = isError
+        ? (isDark ? const Color(0xFF3E1C1C) : FocusPathColors.errorSurface)
+        : (isDark ? FocusPathColors.darkPaleSage : FocusPathColors.softMint);
+    final fgColor = isError
+        ? (isDark ? const Color(0xFFF48C8C) : FocusPathColors.errorCoral)
+        : (isDark
+            ? FocusPathColors.darkAccentGreen
+            : FocusPathColors.deepForestGreen);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

@@ -29,6 +29,7 @@ class FocusPathButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disabled = onPressed == null || isLoading;
+    final fp = context.fp;
 
     final Color bg;
     final Color fg;
@@ -46,15 +47,15 @@ class FocusPathButton extends StatelessWidget {
             : FocusPathColors.leafShadowGreen;
         borderSide = null;
       case FocusPathButtonVariant.secondary:
-        bg = FocusPathColors.secondaryButtonBg;
-        fg = FocusPathColors.webDeepGreen;
-        lipColor = FocusPathColors.secondaryButtonShadow;
+        bg = fp.secondaryButtonBg;
+        fg = fp.accentGreen;
+        lipColor = fp.secondaryButtonShadow;
         borderSide = null;
       case FocusPathButtonVariant.ghost:
-        bg = FocusPathColors.cardSurface;
-        fg = FocusPathColors.webDeepGreen;
+        bg = fp.card;
+        fg = fp.accentGreen;
         lipColor = null;
-        borderSide = const BorderSide(color: FocusPathColors.borderLine);
+        borderSide = BorderSide(color: fp.border);
     }
 
     final horizontalPad = compact ? 13.0 : 18.0;
@@ -135,30 +136,31 @@ class FocusPathCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
-    this.backgroundColor = FocusPathColors.cardSurface,
-    this.borderColor = FocusPathColors.borderLine,
+    this.backgroundColor,
+    this.borderColor,
     this.borderRadius = 20,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? fp.card,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: borderColor),
-        boxShadow: const [
+        border: Border.all(color: borderColor ?? fp.border),
+        boxShadow: [
           BoxShadow(
-            color: FocusPathColors.cardShadow,
+            color: fp.cardShadow,
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -188,19 +190,20 @@ class FocusPathHeroBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            FocusPathColors.heroGradientStart,
-            FocusPathColors.heroGradientEnd,
+            fp.heroStart,
+            fp.heroEnd,
           ],
         ),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: FocusPathColors.heroBorder),
+        border: Border.all(color: fp.heroBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +221,7 @@ class FocusPathHeroBanner extends StatelessWidget {
                         fontSize: 11,
                         letterSpacing: 1.5,
                         fontWeight: FontWeight.w900,
-                        color: FocusPathColors.webDeepGreen,
+                        color: fp.accentGreen,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -228,7 +231,7 @@ class FocusPathHeroBanner extends StatelessWidget {
                         fontSize: 23,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.6,
-                        color: FocusPathColors.ink,
+                        color: fp.ink,
                       ),
                     ),
                   ],
@@ -239,14 +242,16 @@ class FocusPathHeroBanner extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.78),
+                  color: fp.isDark
+                      ? FocusPathColors.darkSubtleSurface
+                      : Colors.white.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: FocusPathColors.heroBorder),
+                  border: Border.all(color: fp.heroBorder),
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   icon,
-                  color: FocusPathColors.webDeepGreen,
+                  color: fp.accentGreen,
                   size: 25,
                 ),
               ),
@@ -256,7 +261,7 @@ class FocusPathHeroBanner extends StatelessWidget {
           Text(
             description,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: FocusPathColors.heroSubtitle,
+              color: fp.heroSubtitle,
               height: 1.5,
               fontSize: 13.5,
             ),
@@ -293,7 +298,7 @@ class FocusPathProgressBar extends StatelessWidget {
       child: Container(
         height: height,
         width: double.infinity,
-        color: FocusPathColors.progressTrack,
+        color: context.fp.progressTrack,
         alignment: Alignment.centerLeft,
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: clamped),
@@ -331,12 +336,13 @@ class FocusPathQuoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: FocusPathColors.quoteBackground,
+        color: fp.quoteBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: FocusPathColors.quoteBorder),
+        border: Border.all(color: fp.quoteBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,13 +351,15 @@ class FocusPathQuoteCard extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: FocusPathColors.highlightAmberRing,
+              color: fp.isDark
+                  ? const Color(0xFF3E341A)
+                  : FocusPathColors.highlightAmberRing,
               borderRadius: BorderRadius.circular(11),
             ),
             alignment: Alignment.center,
-            child: const Icon(
+            child: Icon(
               Icons.format_quote_rounded,
-              color: FocusPathColors.quoteTitle,
+              color: fp.quoteTitle,
               size: 19,
             ),
           ),
@@ -363,7 +371,7 @@ class FocusPathQuoteCard extends StatelessWidget {
                 Text(
                   title,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: FocusPathColors.quoteTitle,
+                    color: fp.quoteTitle,
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
                   ),
@@ -372,7 +380,7 @@ class FocusPathQuoteCard extends StatelessWidget {
                 Text(
                   body,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: FocusPathColors.quoteBody,
+                    color: fp.quoteBody,
                     height: 1.5,
                     fontSize: 13,
                   ),
@@ -392,28 +400,31 @@ class FocusPathBadge extends StatelessWidget {
     super.key,
     required this.label,
     this.icon,
-    this.backgroundColor = FocusPathColors.paleSage,
-    this.foregroundColor = FocusPathColors.webDeepGreen,
+    this.backgroundColor,
+    this.foregroundColor,
   });
 
   final String label;
   final IconData? icon;
-  final Color backgroundColor;
-  final Color foregroundColor;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
+    final bg = backgroundColor ?? fp.paleSage;
+    final fg = foregroundColor ?? fp.accentGreen;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: foregroundColor),
+            Icon(icon, size: 13, color: fg),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -422,7 +433,7 @@ class FocusPathBadge extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: foregroundColor,
+                    color: fg,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                     letterSpacing: 0.2,
@@ -444,18 +455,19 @@ class FocusPathPriorityBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = priority.toLowerCase();
+    final isDark = context.fp.isDark;
     final (bg, fg) = switch (normalized) {
       'high' => (
-          FocusPathColors.priorityHighBg,
-          FocusPathColors.priorityHighFg,
+          isDark ? const Color(0xFF3E1F22) : FocusPathColors.priorityHighBg,
+          isDark ? const Color(0xFFF48C8C) : FocusPathColors.priorityHighFg,
         ),
       'low' => (
-          FocusPathColors.priorityLowBg,
-          FocusPathColors.priorityLowFg,
+          isDark ? const Color(0xFF1A3525) : FocusPathColors.priorityLowBg,
+          isDark ? const Color(0xFF7AD088) : FocusPathColors.priorityLowFg,
         ),
       _ => (
-          FocusPathColors.priorityMediumBg,
-          FocusPathColors.priorityMediumFg,
+          isDark ? const Color(0xFF3A2B16) : FocusPathColors.priorityMediumBg,
+          isDark ? const Color(0xFFF5BA62) : FocusPathColors.priorityMediumFg,
         ),
     };
 
@@ -485,13 +497,14 @@ class FocusPathEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       decoration: BoxDecoration(
-        color: FocusPathColors.emptySurface,
+        color: fp.subtleSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: FocusPathColors.dashedBorder),
+        border: Border.all(color: fp.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -499,19 +512,19 @@ class FocusPathEmptyState extends StatelessWidget {
           Container(
             width: 52,
             height: 52,
-            decoration: const BoxDecoration(
-              color: FocusPathColors.paleSage,
+            decoration: BoxDecoration(
+              color: fp.paleSage,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 26, color: FocusPathColors.webDeepGreen),
+            child: Icon(icon, size: 26, color: fp.accentGreen),
           ),
           const SizedBox(height: 14),
           Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
-              color: FocusPathColors.ink,
+              color: fp.ink,
             ),
             textAlign: TextAlign.center,
           ),
@@ -519,7 +532,7 @@ class FocusPathEmptyState extends StatelessWidget {
           Text(
             subtitle,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: FocusPathColors.mutedInk,
+              color: fp.mutedInk,
               height: 1.5,
               fontSize: 13,
             ),

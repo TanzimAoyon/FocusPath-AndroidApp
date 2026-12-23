@@ -21,9 +21,9 @@ class RoadmapScreen extends ConsumerWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: FocusPathColors.creamBackground,
+      backgroundColor: context.fp.canvas,
       appBar: AppBar(
-        backgroundColor: FocusPathColors.creamBackground,
+        backgroundColor: context.fp.canvas,
         title: const Text('Focus Roadmap'),
       ),
       body: ListView(

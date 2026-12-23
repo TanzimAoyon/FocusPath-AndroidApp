@@ -15,22 +15,23 @@ class TopStatusPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _StatusPill(
-          backgroundColor: FocusPathColors.streakBackground,
-          borderColor: FocusPathColors.streakBorder,
-          foregroundColor: FocusPathColors.streakForeground,
+          backgroundColor: fp.streakBg,
+          borderColor: fp.streakBorder,
+          foregroundColor: fp.streakFg,
           icon: Icons.local_fire_department_rounded,
           label: '$streak',
           tooltip: '$streak day streak',
         ),
         const SizedBox(width: 8),
         _StatusPill(
-          backgroundColor: FocusPathColors.xpBackground,
-          borderColor: FocusPathColors.xpBorder,
-          foregroundColor: FocusPathColors.xpForeground,
+          backgroundColor: fp.xpBg,
+          borderColor: fp.xpBorder,
+          foregroundColor: fp.xpFg,
           icon: Icons.star_rounded,
           label: '$xp XP',
           tooltip: '$xp total XP',

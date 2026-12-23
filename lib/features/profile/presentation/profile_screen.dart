@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/services/app_settings_controller.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/widgets/focuspath_avatar.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../settings/presentation/settings_screen.dart';
 import '../../state/domain/app_state_model.dart';
+import '../domain/progression_badges.dart';
 import 'widgets/activity_bar_chart.dart';
+import 'widgets/profile_trophy_shelf.dart';
 
 /// Interactive Profile & Progression screen mirroring `#view-profile`
 /// in `Frontend/index.html` and `renderProfile()` in `Frontend/app.js`.
@@ -59,9 +63,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(authControllerProvider);
+    final settings = ref.watch(appSettingsProvider);
     final appState = session.appState;
     final profile = appState.profile;
     final theme = Theme.of(context);
+    final fp = context.fp;
+
+    final trophyReport = ProgressionBadgeEvaluator.evaluate(appState);
+    final pinnedId = (appState.extraFields['pinnedBadgeId']?.toString() ??
+            settings.pinnedBadgeId)
+        ?.trim();
+    final pinnedBadge = trophyReport.badgeById(pinnedId);
 
     final displayName = profile.name.isNotEmpty
         ? profile.name
@@ -141,9 +153,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             Text(
                               '@${profile.handle}',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: FocusPathColors.webDeepGreen,
+                                color: fp.accentGreen,
                                 fontWeight: FontWeight.w800,
                               ),
+                            ),
+                          ],
+                          if (pinnedBadge != null && pinnedBadge.isUnlocked) ...[
+                            const SizedBox(height: 6),
+                            Builder(
+                              builder: (ctx) {
+                                final (bg, _, fg) =
+                                    ProfileTrophyShelf.tierPalette(
+                                  pinnedBadge.tier,
+                                  isDark: fp.isDark,
+                                );
+                                return FocusPathBadge(
+                                  label:
+                                      '${pinnedBadge.title} · ${pinnedBadge.tier.label}',
+                                  icon: pinnedBadge.icon,
+                                  backgroundColor: bg,
+                                  foregroundColor: fg,
+                                );
+                              },
                             ),
                           ],
                           if (profile.bio.isNotEmpty) ...[
@@ -247,7 +278,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             physics: const NeverScrollableScrollPhysics(),
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
-            childAspectRatio: 1.95,
+            childAspectRatio: 1.55,
             children: [
               _ProfileMetricBox(
                 icon: Icons.star_rounded,
@@ -269,11 +300,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               _ProfileMetricBox(
                 icon: Icons.timer_outlined,
-                iconColor: FocusPathColors.webDeepGreen,
+                iconColor: fp.accentGreen,
                 value: '${appState.totalCompletedSessions}',
                 label: 'Sessions completed',
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          ProfileTrophyShelf(
+            report: trophyReport,
+            pinnedBadgeId: pinnedBadge?.isUnlocked == true ? pinnedBadge!.id : null,
+            onPinBadge: (badgeId) async {
+              await ref
+                  .read(authControllerProvider.notifier)
+                  .setPinnedBadge(badgeId);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    badgeId == null
+                        ? 'Badge unpinned from profile.'
+                        : 'Badge pinned to your profile!',
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 16),
           Row(
@@ -409,15 +460,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         horizontal: 12,
                         vertical: 9,
                       ),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF8FBF5),
-                        border: Border(
+                      decoration: BoxDecoration(
+                        color: fp.subtleSurface,
+                        border: const Border(
                           left: BorderSide(
                             color: FocusPathColors.logAccent,
                             width: 3,
                           ),
                         ),
-                        borderRadius: BorderRadius.only(
+                        borderRadius: const BorderRadius.only(
                           topRight: Radius.circular(10),
                           bottomRight: Radius.circular(10),
                         ),
@@ -427,7 +478,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         '${entry['type'] ?? 'activity'}: ${entry['title'] ?? ''} · '
                         '${entry['minutes'] ?? 0} min · +${entry['xp'] ?? 0} XP',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: FocusPathColors.ink,
+                          color: fp.ink,
                           fontSize: 12.5,
                         ),
                       ),
@@ -481,6 +532,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
+                    FocusPathButton(
+                      label: 'Theme & reminders',
+                      icon: Icons.tune_rounded,
+                      variant: FocusPathButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SettingsScreen(),
+                        ),
+                      ),
+                    ),
                     FocusPathButton(
                       label: 'Enable notifications',
                       icon: Icons.notifications_active_outlined,
@@ -541,12 +603,13 @@ class _ProfileMetricBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: FocusPathColors.subtleSurface,
+        color: fp.subtleSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: FocusPathColors.borderLine),
+        border: Border.all(color: fp.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,11 +619,15 @@ class _ProfileMetricBox extends StatelessWidget {
             children: [
               Icon(icon, size: 18, color: iconColor),
               const SizedBox(width: 6),
-              Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 22,
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 22,
+                  ),
                 ),
               ),
             ],
@@ -568,6 +635,8 @@ class _ProfileMetricBox extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
           ),
         ],
@@ -589,24 +658,23 @@ class _PeriodChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? FocusPathColors.paleSage : FocusPathColors.cardSurface,
+          color: selected ? fp.paleSage : fp.card,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected
-                ? FocusPathColors.freshLeafGreen
-                : FocusPathColors.borderLine,
+            color: selected ? FocusPathColors.freshLeafGreen : fp.border,
           ),
         ),
         child: Text(
           label,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: FocusPathColors.webDeepGreen,
+                color: fp.accentGreen,
                 fontWeight: FontWeight.w800,
               ),
         ),
@@ -624,12 +692,13 @@ class _QualityStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: FocusPathColors.subtleSurface,
+        color: fp.subtleSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: FocusPathColors.borderLine),
+        border: Border.all(color: fp.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -661,12 +730,13 @@ class _AccountFieldBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: FocusPathColors.readonlySurface,
+        color: fp.readonlySurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: FocusPathColors.borderLine),
+        border: Border.all(color: fp.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -675,7 +745,7 @@ class _AccountFieldBox extends StatelessWidget {
             label.toUpperCase(),
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 10,
-              color: FocusPathColors.subtleMuted,
+              color: fp.subtleMuted,
               letterSpacing: 0.7,
             ),
           ),
@@ -685,7 +755,7 @@ class _AccountFieldBox extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: FocusPathColors.ink,
+              color: fp.ink,
               fontWeight: FontWeight.w700,
             ),
           ),

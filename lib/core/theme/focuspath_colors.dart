@@ -87,4 +87,120 @@ class FocusPathColors {
 
   // Card Soft Shadow (style.css: 0 12px 30px #28432a0d)
   static const Color cardShadow = Color(0x0D28432A);
+
+  // Deep Forest-Slate Dark Mode Palette
+  static const Color darkCanvas = Color(0xFF0F1A14);
+  static const Color darkSoftCanvas = Color(0xFF132119);
+  static const Color darkCardSurface = Color(0xFF17261E);
+  static const Color darkSubtleSurface = Color(0xFF1E3227);
+  static const Color darkBorder = Color(0xFF2A4235);
+  static const Color darkSubtleBorder = Color(0xFF23382C);
+  static const Color darkInk = Color(0xFFECF5EE);
+  static const Color darkMutedInk = Color(0xFFA5BCAE);
+  static const Color darkSubtleMuted = Color(0xFF839B8D);
+  static const Color darkAccentGreen = Color(0xFF7AD088);
+  static const Color darkPaleSage = Color(0xFF1E3829);
+  static const Color darkSecondaryButtonBg = Color(0xFF213A2C);
+  static const Color darkSecondaryButtonShadow = Color(0xFF13231A);
+  static const Color darkHeroStart = Color(0xFF1A3124);
+  static const Color darkHeroEnd = Color(0xFF213827);
+  static const Color darkHeroBorder = Color(0xFF2E4D3B);
+  static const Color darkQuoteBg = Color(0xFF2B2516);
+  static const Color darkQuoteBorder = Color(0xFF4B3F21);
+  static const Color darkQuoteTitle = Color(0xFFF5D882);
+  static const Color darkQuoteBody = Color(0xFFE0CD96);
+  static const Color darkStreakBg = Color(0xFF332813);
+  static const Color darkStreakBorder = Color(0xFF5A451E);
+  static const Color darkStreakFg = Color(0xFFF6C24C);
+  static const Color darkXpBg = Color(0xFF1B3325);
+  static const Color darkXpBorder = Color(0xFF2E523D);
+  static const Color darkProgressTrack = Color(0xFF253B2E);
+  static const Color darkCardShadow = Color(0x38050A07);
+}
+
+/// Adaptive theme-aware FocusPath color tokens resolved from `Theme.of(context)`.
+class FocusPathAdaptiveColors {
+  const FocusPathAdaptiveColors._(this.isDark);
+
+  final bool isDark;
+
+  Color get canvas =>
+      isDark ? FocusPathColors.darkCanvas : FocusPathColors.creamBackground;
+  Color get softCanvas => isDark
+      ? FocusPathColors.darkSoftCanvas
+      : FocusPathColors.softSageBackground;
+  Color get card =>
+      isDark ? FocusPathColors.darkCardSurface : FocusPathColors.cardSurface;
+  Color get subtleSurface => isDark
+      ? FocusPathColors.darkSubtleSurface
+      : FocusPathColors.subtleSurface;
+  Color get readonlySurface => isDark
+      ? FocusPathColors.darkSubtleSurface
+      : FocusPathColors.readonlySurface;
+  Color get completedSurface =>
+      isDark ? const Color(0xFF1A3024) : const Color(0xFFF5FAF1);
+  Color get border =>
+      isDark ? FocusPathColors.darkBorder : FocusPathColors.borderLine;
+  Color get subtleBorder =>
+      isDark ? FocusPathColors.darkSubtleBorder : FocusPathColors.subtleBorder;
+  Color get ink => isDark ? FocusPathColors.darkInk : FocusPathColors.ink;
+  Color get mutedInk =>
+      isDark ? FocusPathColors.darkMutedInk : FocusPathColors.mutedInk;
+  Color get subtleMuted =>
+      isDark ? FocusPathColors.darkSubtleMuted : FocusPathColors.subtleMuted;
+  Color get accentGreen =>
+      isDark ? FocusPathColors.darkAccentGreen : FocusPathColors.webDeepGreen;
+  Color get paleSage =>
+      isDark ? FocusPathColors.darkPaleSage : FocusPathColors.paleSage;
+  Color get secondaryButtonBg => isDark
+      ? FocusPathColors.darkSecondaryButtonBg
+      : FocusPathColors.secondaryButtonBg;
+  Color get secondaryButtonShadow => isDark
+      ? FocusPathColors.darkSecondaryButtonShadow
+      : FocusPathColors.secondaryButtonShadow;
+  Color get heroStart =>
+      isDark ? FocusPathColors.darkHeroStart : FocusPathColors.heroGradientStart;
+  Color get heroEnd =>
+      isDark ? FocusPathColors.darkHeroEnd : FocusPathColors.heroGradientEnd;
+  Color get heroBorder =>
+      isDark ? FocusPathColors.darkHeroBorder : FocusPathColors.heroBorder;
+  Color get heroSubtitle =>
+      isDark ? FocusPathColors.darkMutedInk : FocusPathColors.heroSubtitle;
+  Color get quoteBg =>
+      isDark ? FocusPathColors.darkQuoteBg : FocusPathColors.quoteBackground;
+  Color get quoteBorder =>
+      isDark ? FocusPathColors.darkQuoteBorder : FocusPathColors.quoteBorder;
+  Color get quoteTitle =>
+      isDark ? FocusPathColors.darkQuoteTitle : FocusPathColors.quoteTitle;
+  Color get quoteBody =>
+      isDark ? FocusPathColors.darkQuoteBody : FocusPathColors.quoteBody;
+  Color get streakBg =>
+      isDark ? FocusPathColors.darkStreakBg : FocusPathColors.streakBackground;
+  Color get streakBorder =>
+      isDark ? FocusPathColors.darkStreakBorder : FocusPathColors.streakBorder;
+  Color get streakFg =>
+      isDark ? FocusPathColors.darkStreakFg : FocusPathColors.streakForeground;
+  Color get xpBg =>
+      isDark ? FocusPathColors.darkXpBg : FocusPathColors.xpBackground;
+  Color get xpBorder =>
+      isDark ? FocusPathColors.darkXpBorder : FocusPathColors.xpBorder;
+  Color get xpFg =>
+      isDark ? FocusPathColors.darkAccentGreen : FocusPathColors.xpForeground;
+  Color get progressTrack => isDark
+      ? FocusPathColors.darkProgressTrack
+      : FocusPathColors.progressTrack;
+  Color get cardShadow =>
+      isDark ? FocusPathColors.darkCardShadow : FocusPathColors.cardShadow;
+  Color get weekDotActiveBg => isDark
+      ? FocusPathColors.darkPaleSage
+      : FocusPathColors.weekDotActiveBg;
+  Color get weekDotIdleBg =>
+      isDark ? FocusPathColors.darkSubtleSurface : FocusPathColors.weekDotIdleBg;
+  Color get weekDotIdleInk =>
+      isDark ? FocusPathColors.darkSubtleMuted : FocusPathColors.weekDotIdleInk;
+}
+
+extension FocusPathColorsContext on BuildContext {
+  FocusPathAdaptiveColors get fp =>
+      FocusPathAdaptiveColors._(Theme.of(this).brightness == Brightness.dark);
 }

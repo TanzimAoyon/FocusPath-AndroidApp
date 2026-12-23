@@ -63,9 +63,9 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: FocusPathColors.creamBackground,
+      backgroundColor: context.fp.canvas,
       appBar: AppBar(
-        backgroundColor: FocusPathColors.creamBackground,
+        backgroundColor: context.fp.canvas,
         title: const Text('Weekly Review'),
       ),
       body: ListView(

@@ -20,6 +20,7 @@ class ActivityBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -27,6 +28,11 @@ class ActivityBarChart extends StatelessWidget {
         painter: _ActivityBarChartPainter(
           labels: labels,
           values: values,
+          gridColor: fp.border,
+          labelColor: fp.subtleMuted,
+          barColor: fp.isDark
+              ? FocusPathColors.darkAccentGreen
+              : FocusPathColors.freshLeafGreen,
         ),
       ),
     );
@@ -37,10 +43,16 @@ class _ActivityBarChartPainter extends CustomPainter {
   const _ActivityBarChartPainter({
     required this.labels,
     required this.values,
+    required this.gridColor,
+    required this.labelColor,
+    required this.barColor,
   });
 
   final List<String> labels;
   final List<int> values;
+  final Color gridColor;
+  final Color labelColor;
+  final Color barColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -58,13 +70,13 @@ class _ActivityBarChartPainter extends CustomPainter {
     final maxVal = math.max(1, values.reduce(math.max));
 
     final gridPaint = Paint()
-      ..color = FocusPathColors.borderLine
+      ..color = gridColor
       ..strokeWidth = 1;
 
-    final barPaint = Paint()..color = FocusPathColors.freshLeafGreen;
+    final barPaint = Paint()..color = barColor;
 
-    const labelStyle = TextStyle(
-      color: FocusPathColors.subtleMuted,
+    final labelStyle = TextStyle(
+      color: labelColor,
       fontSize: 10,
       fontWeight: FontWeight.w600,
     );
@@ -120,6 +132,10 @@ class _ActivityBarChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ActivityBarChartPainter oldDelegate) {
-    return oldDelegate.values != values || oldDelegate.labels != labels;
+    return oldDelegate.values != values ||
+        oldDelegate.labels != labels ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.labelColor != labelColor ||
+        oldDelegate.barColor != barColor;
   }
 }

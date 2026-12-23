@@ -13,6 +13,7 @@ import '../../practice/presentation/practice_screen.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../review/presentation/weekly_review_screen.dart';
 import '../../roadmap/presentation/roadmap_screen.dart';
+import '../../settings/presentation/settings_screen.dart';
 import '../../todos/presentation/todos_screen.dart';
 import 'widgets/focuspath_brand_mark.dart';
 import 'widgets/top_status_pills.dart';
@@ -105,10 +106,12 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       const ProfileScreen(),
     ];
 
+    final fp = context.fp;
+
     return Scaffold(
-      backgroundColor: FocusPathColors.creamBackground,
+      backgroundColor: fp.canvas,
       appBar: AppBar(
-        backgroundColor: FocusPathColors.creamBackground,
+        backgroundColor: fp.canvas,
         titleSpacing: 4,
         title: const FocusPathBrandMark(size: 32),
         actions: [
@@ -120,7 +123,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                 height: 15,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: FocusPathColors.primaryGreen,
+                  color: FocusPathColors.freshLeafGreen,
                 ),
               ),
             ),
@@ -151,14 +154,18 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
           Navigator.of(context).pop();
           _openRoute(const WeeklyReviewScreen());
         },
+        onOpenSettings: () {
+          Navigator.of(context).pop();
+          _openRoute(const SettingsScreen());
+        },
       ),
       body: IndexedStack(
         index: _selectedIndex,
         children: tabs,
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: FocusPathColors.borderLine)),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: fp.border)),
         ),
         child: NavigationBar(
           selectedIndex: _selectedIndex,
@@ -205,6 +212,7 @@ class _FocusPathDrawer extends StatelessWidget {
     required this.onOpenRoadmap,
     required this.onOpenDailyPlan,
     required this.onOpenWeeklyReview,
+    required this.onOpenSettings,
   });
 
   final int selectedTabIndex;
@@ -212,12 +220,14 @@ class _FocusPathDrawer extends StatelessWidget {
   final VoidCallback onOpenRoadmap;
   final VoidCallback onOpenDailyPlan;
   final VoidCallback onOpenWeeklyReview;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     return Drawer(
-      backgroundColor: FocusPathColors.cardSurface,
+      backgroundColor: fp.card,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -284,23 +294,29 @@ class _FocusPathDrawer extends StatelessWidget {
                       active: false,
                       onTap: onOpenWeeklyReview,
                     ),
+                    _DrawerNavItem(
+                      icon: Icons.tune_rounded,
+                      label: 'Settings',
+                      active: false,
+                      onTap: onOpenSettings,
+                    ),
                   ],
                 ),
               ),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: FocusPathColors.subtleSurface,
+                  color: fp.subtleSurface,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: FocusPathColors.borderLine),
+                  border: Border.all(color: fp.border),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.eco_outlined,
                       size: 18,
-                      color: FocusPathColors.webDeepGreen,
+                      color: fp.accentGreen,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -350,10 +366,11 @@ class _DrawerNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: active ? FocusPathColors.paleSage : Colors.transparent,
+        color: active ? fp.paleSage : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: onTap,
@@ -365,9 +382,7 @@ class _DrawerNavItem extends StatelessWidget {
                 Icon(
                   icon,
                   size: 20,
-                  color: active
-                      ? FocusPathColors.webDeepGreen
-                      : FocusPathColors.mutedInk,
+                  color: active ? fp.accentGreen : fp.mutedInk,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -375,9 +390,7 @@ class _DrawerNavItem extends StatelessWidget {
                     label,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: active
-                              ? FocusPathColors.webDeepGreen
-                              : FocusPathColors.ink,
+                          color: active ? fp.accentGreen : fp.ink,
                         ),
                   ),
                 ),

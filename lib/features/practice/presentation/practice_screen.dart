@@ -160,231 +160,35 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     Map<String, dynamic> item,
     List<GoalSummary> goals,
   ) async {
-    final titleCtrl = TextEditingController(
-      text: (item['title'] ?? '').toString(),
-    );
-    final planCtrl = TextEditingController(
-      text: (item['plan'] ?? '').toString(),
-    );
-    var priority = (item['priority'] ?? 'medium').toString();
-    if (!const ['high', 'medium', 'low'].contains(priority)) {
-      priority = 'medium';
-    }
-    var date = (item['date'] ?? FocusPathAppState.todayKey()).toString();
-    var time = (item['time'] ?? '').toString();
-    var duration = (item['duration'] as num?)?.toInt() ?? 25;
-    if (!_durations.contains(duration)) duration = 25;
-    var cadence = (item['cadence'] ?? 'daily').toString();
-    if (!_cadences.any((c) => c.$1 == cadence)) cadence = 'daily';
-    String? goalId = item['goalId']?.toString();
-    if (goalId != null && !goals.any((g) => g.id == goalId)) goalId = null;
-
-    final saved = await showModalBottomSheet<bool>(
+    final result = await showModalBottomSheet<_PracticeEditResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
-                ),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: FocusPathColors.cardSurface,
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(24)),
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Edit practice session',
-                                style: Theme.of(sheetCtx)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () =>
-                                  Navigator.of(sheetCtx).pop(false),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: titleCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Session name',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<int>(
-                                isExpanded: true,
-                                initialValue: duration,
-                                decoration: const InputDecoration(
-                                  labelText: 'Duration',
-                                ),
-                                items: _durations
-                                    .map(
-                                      (m) => DropdownMenuItem(
-                                        value: m,
-                                        child: Text('$m min'),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setSheetState(() => duration = v);
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                initialValue: cadence,
-                                decoration: const InputDecoration(
-                                  labelText: 'Cadence',
-                                ),
-                                items: _cadences
-                                    .map(
-                                      (c) => DropdownMenuItem(
-                                        value: c.$1,
-                                        child: Text(c.$2),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setSheetState(() => cadence = v);
-                                  }
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: () async {
-                                  final picked = await showDatePicker(
-                                    context: sheetCtx,
-                                    initialDate: DateTime.tryParse(date) ??
-                                        DateTime.now(),
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    setSheetState(
-                                      () => date =
-                                          FocusPathAppState.formatDateKey(
-                                        picked,
-                                      ),
-                                    );
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Date',
-                                  ),
-                                  child: Text(date),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: InkWell(
-                                onTap: () async {
-                                  final picked = await showTimePicker(
-                                    context: sheetCtx,
-                                    initialTime: TimeOfDay.now(),
-                                  );
-                                  if (picked != null) {
-                                    setSheetState(() {
-                                      time =
-                                          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-                                    });
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Start time',
-                                  ),
-                                  child: Text(
-                                    time.isNotEmpty ? time : 'Any time',
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: planCtrl,
-                          maxLines: 3,
-                          decoration: const InputDecoration(
-                            labelText: 'Practice plan',
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        FocusPathButton(
-                          label: 'Save changes',
-                          icon: Icons.check_rounded,
-                          expand: true,
-                          onPressed: () {
-                            if (titleCtrl.text.trim().isEmpty) return;
-                            Navigator.of(sheetCtx).pop(true);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => _EditPracticeSheet(
+        item: Map<String, dynamic>.from(item),
+        goals: goals,
+        durations: _durations,
+        cadences: _cadences,
+      ),
     );
 
-    if (saved == true && mounted) {
-      await ref.read(authControllerProvider.notifier).updatePractice(
-            id: (item['id'] ?? '').toString(),
-            title: titleCtrl.text.trim(),
-            priority: priority,
-            date: date,
-            time: time,
-            duration: duration,
-            cadence: cadence,
-            plan: planCtrl.text.trim(),
-            goalId: goalId,
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Practice session updated.')),
+    if (result == null || !mounted) return;
+    await ref.read(authControllerProvider.notifier).updatePractice(
+          id: (item['id'] ?? '').toString(),
+          title: result.title,
+          priority: result.priority,
+          date: result.date,
+          time: result.time,
+          duration: result.duration,
+          cadence: result.cadence,
+          plan: result.plan,
+          goalId: result.goalId,
         );
-      }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Practice session updated.')),
+      );
     }
-
-    titleCtrl.dispose();
-    planCtrl.dispose();
   }
 
   bool _matchesFilter(Map<String, dynamic> item, String filter) {
@@ -776,19 +580,17 @@ class _PracticeSessionCard extends StatelessWidget {
     final priority = (item['priority'] ?? 'medium').toString();
     final date = (item['date'] ?? '').toString();
     final time = (item['time'] ?? '').toString();
-    final duration = (item['duration'] as num?)?.toInt() ?? 25;
+    final duration = int.tryParse('${item['duration'] ?? 25}') ?? 25;
     final cadence = (item['cadence'] ?? 'daily').toString();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: done ? const Color(0xFFF5FAF1) : FocusPathColors.cardSurface,
+        color: done ? context.fp.completedSurface : context.fp.card,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: done
-              ? FocusPathColors.milestoneBorder
-              : FocusPathColors.borderLine,
+          color: done ? FocusPathColors.freshLeafGreen.withValues(alpha: 0.45) : context.fp.border,
         ),
       ),
       child: Column(
@@ -807,12 +609,12 @@ class _PracticeSessionCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: done
                         ? FocusPathColors.freshLeafGreen
-                        : FocusPathColors.cardSurface,
+                        : context.fp.card,
                     borderRadius: BorderRadius.circular(7),
                     border: Border.all(
                       color: done
                           ? FocusPathColors.freshLeafGreen
-                          : const Color(0xFFC7D7C3),
+                          : context.fp.border,
                       width: 2,
                     ),
                   ),
@@ -834,8 +636,8 @@ class _PracticeSessionCard extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     decoration: done ? TextDecoration.lineThrough : null,
                     color: done
-                        ? FocusPathColors.mutedInk
-                        : FocusPathColors.ink,
+                        ? context.fp.mutedInk
+                        : context.fp.ink,
                   ),
                 ),
               ),
@@ -922,6 +724,289 @@ class _PracticeSessionCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PracticeEditResult {
+  const _PracticeEditResult({
+    required this.title,
+    required this.priority,
+    required this.date,
+    required this.time,
+    required this.duration,
+    required this.cadence,
+    required this.plan,
+    this.goalId,
+  });
+
+  final String title;
+  final String priority;
+  final String date;
+  final String time;
+  final int duration;
+  final String cadence;
+  final String plan;
+  final String? goalId;
+}
+
+class _EditPracticeSheet extends StatefulWidget {
+  const _EditPracticeSheet({
+    required this.item,
+    required this.goals,
+    required this.durations,
+    required this.cadences,
+  });
+
+  final Map<String, dynamic> item;
+  final List<GoalSummary> goals;
+  final List<int> durations;
+  final List<(String, String)> cadences;
+
+  @override
+  State<_EditPracticeSheet> createState() => _EditPracticeSheetState();
+}
+
+class _EditPracticeSheetState extends State<_EditPracticeSheet> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _planCtrl;
+  late String _priority;
+  late String _date;
+  late String _time;
+  late int _duration;
+  late String _cadence;
+  String? _goalId;
+  String? _titleError;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.item;
+    _titleCtrl = TextEditingController(text: (item['title'] ?? '').toString());
+    _planCtrl = TextEditingController(text: (item['plan'] ?? '').toString());
+
+    final rawPriority = (item['priority'] ?? 'medium').toString();
+    _priority = const ['high', 'medium', 'low'].contains(rawPriority)
+        ? rawPriority
+        : 'medium';
+
+    final rawDate = (item['date'] ?? '').toString().trim();
+    _date = rawDate.isNotEmpty ? rawDate : FocusPathAppState.todayKey();
+    _time = (item['time'] ?? '').toString();
+
+    final parsedDuration = int.tryParse('${item['duration'] ?? 25}') ?? 25;
+    _duration = widget.durations.contains(parsedDuration) ? parsedDuration : 25;
+
+    final rawCadence = (item['cadence'] ?? 'daily').toString();
+    _cadence =
+        widget.cadences.any((c) => c.$1 == rawCadence) ? rawCadence : 'daily';
+
+    final rawGoalId = item['goalId']?.toString();
+    _goalId = (rawGoalId != null && widget.goals.any((g) => g.id == rawGoalId))
+        ? rawGoalId
+        : null;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _planCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _titleCtrl.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _titleError = 'Name your practice session first.');
+      return;
+    }
+    Navigator.of(context).pop(
+      _PracticeEditResult(
+        title: trimmed,
+        priority: _priority,
+        date: _date,
+        time: _time,
+        duration: _duration,
+        cadence: _cadence,
+        plan: _planCtrl.text.trim(),
+        goalId: _goalId,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final done = widget.item['done'] == true;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Edit practice session',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                if (done) ...[
+                  const SizedBox(height: 6),
+                  const FocusPathBadge(
+                    label: 'Completed · Completion & XP preserved',
+                    icon: Icons.check_circle_outline_rounded,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Session name',
+                    errorText: _titleError,
+                  ),
+                  onChanged: (_) {
+                    if (_titleError != null) {
+                      setState(() => _titleError = null);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        isExpanded: true,
+                        initialValue: _duration,
+                        decoration: const InputDecoration(
+                          labelText: 'Duration',
+                        ),
+                        items: widget.durations
+                            .map(
+                              (m) => DropdownMenuItem(
+                                value: m,
+                                child: Text('$m min'),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _duration = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue: _cadence,
+                        decoration: const InputDecoration(
+                          labelText: 'Cadence',
+                        ),
+                        items: widget.cadences
+                            .map(
+                              (c) => DropdownMenuItem(
+                                value: c.$1,
+                                child: Text(c.$2),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _cadence = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate:
+                                DateTime.tryParse(_date) ?? DateTime.now(),
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (picked != null && mounted) {
+                            setState(
+                              () =>
+                                  _date = FocusPathAppState.formatDateKey(picked),
+                            );
+                          }
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(labelText: 'Date'),
+                          child: Text(_date),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.now(),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _time =
+                                  '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+                            });
+                          }
+                        },
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Start time',
+                          ),
+                          child: Text(_time.isNotEmpty ? _time : 'Any time'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _planCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Practice plan',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FocusPathButton(
+                  label: 'Save changes',
+                  icon: Icons.check_rounded,
+                  expand: true,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

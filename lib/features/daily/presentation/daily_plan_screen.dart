@@ -109,10 +109,11 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
         : 'medium';
     final soundValue = AmbientSoundCatalog.normalizeId(appState.sound);
 
+    final fp = context.fp;
     return Scaffold(
-      backgroundColor: FocusPathColors.creamBackground,
+      backgroundColor: fp.canvas,
       appBar: AppBar(
-        backgroundColor: FocusPathColors.creamBackground,
+        backgroundColor: fp.canvas,
         title: const Text('Daily Plan'),
       ),
       body: ListView(
@@ -214,8 +215,8 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                                       ? TextDecoration.lineThrough
                                       : null,
                                   color: daily.tasks[i].done
-                                      ? FocusPathColors.mutedInk
-                                      : FocusPathColors.ink,
+                                      ? fp.mutedInk
+                                      : fp.ink,
                                 ),
                               ),
                             ),
@@ -390,12 +391,12 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                         decoration: BoxDecoration(
                           color: selected
                               ? FocusPathColors.primaryGreen
-                              : FocusPathColors.subtleSurface,
+                              : fp.subtleSurface,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                             color: selected
                                 ? FocusPathColors.primaryGreen
-                                : FocusPathColors.borderLine,
+                                : fp.border,
                           ),
                         ),
                         child: Row(
@@ -404,9 +405,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                             Icon(
                               scene.icon,
                               size: 15,
-                              color: selected
-                                  ? Colors.white
-                                  : FocusPathColors.webDeepGreen,
+                              color: selected ? Colors.white : fp.accentGreen,
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -414,9 +413,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: selected
-                                    ? Colors.white
-                                    : FocusPathColors.ink,
+                                color: selected ? Colors.white : fp.ink,
                               ),
                             ),
                           ],
@@ -640,13 +637,13 @@ class _DailyHabitRow extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: value
-              ? FocusPathColors.readonlySurface
-              : FocusPathColors.cardSurface,
+              ? context.fp.readonlySurface
+              : context.fp.card,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: value
                 ? FocusPathColors.freshLeafGreen
-                : FocusPathColors.borderLine,
+                : context.fp.border,
           ),
         ),
         child: Row(
@@ -707,12 +704,12 @@ class _DailyCheckbox extends StatelessWidget {
           decoration: BoxDecoration(
             color: value
                 ? FocusPathColors.freshLeafGreen
-                : FocusPathColors.cardSurface,
+                : context.fp.card,
             borderRadius: BorderRadius.circular(7),
             border: Border.all(
               color: value
                   ? FocusPathColors.freshLeafGreen
-                  : const Color(0xFFC7D7C3),
+                  : context.fp.border,
               width: 2,
             ),
           ),

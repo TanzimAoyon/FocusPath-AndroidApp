@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/services/ambient_audio_service.dart';
+import '../../../core/services/app_settings_controller.dart';
 import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
@@ -359,11 +360,70 @@ class AuthController extends Notifier<AuthSessionState> {
     }
 
     await _tokenStorage.clear();
+    await _notifications.cancelDailyStreakReminder();
     state = AuthSessionState(
       status: AuthStatus.unauthenticated,
       appState: FocusPathAppState.empty(),
       infoMessage: signOutNote ?? 'You have signed out.',
     );
+  }
+
+  /// True when the user has already logged a streak-qualifying action today.
+  bool get hasCompletedStreakActionToday {
+    final today = FocusPathAppState.todayKey();
+    final app = state.appState;
+    return app.lastRewardDate == today || app.activeDays.contains(today);
+  }
+
+  /// Returns the display name of an active Study Partner on a Shared Goal, if any.
+  String? get activeSharedGoalPartnerName {
+    for (final g in state.appState.goals) {
+      if (g.isSharedGoal && g.status != 'done') {
+        final name = g.sharedWith?.name.trim() ?? '';
+        if (name.isNotEmpty) return name;
+        final handle = g.sharedWith?.username.trim() ?? '';
+        if (handle.isNotEmpty) return '@$handle';
+      }
+    }
+    return null;
+  }
+
+  /// Syncs the zero-background-drain local daily streak & shared-goal notification.
+  /// Automatically cancels today's alarm and schedules tomorrow's once today is done.
+  Future<NotificationScheduleResult> syncSmartDailyStreakReminder({
+    bool requestPermission = false,
+    DateTime? nowOverride,
+  }) async {
+    if (!state.isSignedIn) {
+      await _notifications.cancelDailyStreakReminder();
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    final settings = ref.read(appSettingsProvider);
+    return _notifications.scheduleSmartDailyStreakReminder(
+      enabled: settings.streakReminderEnabled,
+      hour: settings.streakReminderHour,
+      minute: settings.streakReminderMinute,
+      completedToday: hasCompletedStreakActionToday,
+      streak: state.appState.streak,
+      activePartnerName: activeSharedGoalPartnerName,
+      nowOverride: nowOverride,
+      requestPermission: requestPermission,
+    );
+  }
+
+  /// Pins or unpins a progression badge to the user's Profile hero card.
+  /// Stored inside `appState.extraFields['pinnedBadgeId']` (zero Supabase schema changes)
+  /// and mirrored to local `AppSettingsController`.
+  Future<void> setPinnedBadge(String? badgeId) async {
+    final nextExtras = Map<String, dynamic>.from(state.appState.extraFields);
+    if (badgeId == null || badgeId.isEmpty) {
+      nextExtras.remove('pinnedBadgeId');
+    } else {
+      nextExtras['pinnedBadgeId'] = badgeId;
+    }
+    await ref.read(appSettingsProvider.notifier).setPinnedBadgeId(badgeId);
+    await _persistState(state.appState.copyWith(extraFields: nextExtras));
   }
 
   void clearMessages() {
@@ -987,22 +1047,49 @@ class AuthController extends Notifier<AuthSessionState> {
     required String plan,
     String? goalId,
   }) async {
+    final trimmedTitle = title.trim();
+    if (id.isEmpty || trimmedTitle.isEmpty) return;
+
+    final safePriority = const ['high', 'medium', 'low'].contains(priority)
+        ? priority
+        : 'medium';
+    final safeDuration = duration.clamp(5, 180);
+    final safeDate =
+        date.trim().isNotEmpty ? date.trim() : FocusPathAppState.todayKey();
+    final safeTime = time.trim();
+
+    Map<String, dynamic>? updatedItem;
     final updated = state.appState.practices.map((item) {
       if (item['id']?.toString() != id) return item;
-      return <String, dynamic>{
-        ...item,
-        'title': title.trim(),
-        'priority': priority,
-        'date': date,
-        'time': time.trim(),
-        'duration': duration,
-        'cadence': cadence,
-        'plan': plan.trim(),
-        'goalId': goalId,
-      };
+      final copy = Map<String, dynamic>.from(item);
+      final isDone = copy['done'] == true;
+      copy['title'] = trimmedTitle;
+      copy['priority'] = safePriority;
+      copy['date'] = safeDate;
+      copy['time'] = safeTime;
+      copy['duration'] = safeDuration;
+      copy['cadence'] = cadence.trim().isNotEmpty ? cadence.trim() : 'daily';
+      copy['plan'] = plan.trim();
+      copy['goalId'] = goalId;
+      // Strictly preserve completion state & XP reward flags on completed sessions.
+      if (isDone) {
+        copy['done'] = true;
+        copy['reminder'] = false;
+      }
+      updatedItem = copy;
+      return copy;
     }).toList();
 
+    if (updatedItem == null) return;
     await _persistState(state.appState.copyWith(practices: updated));
+
+    final isDone = updatedItem!['done'] == true;
+    final hasReminder = updatedItem!['reminder'] == true;
+    if (isDone) {
+      await _notifications.cancelNotification(_notificationIdForItem(id));
+    } else if (hasReminder) {
+      unawaited(_scheduleItemNotification(updatedItem!, kind: 'practice'));
+    }
   }
 
   /// Toggles a Practice session checkbox / completion state (+10 XP on first completion).
@@ -1573,6 +1660,8 @@ class AuthController extends Notifier<AuthSessionState> {
 
   Future<void> _persistState(FocusPathAppState nextState) async {
     state = state.copyWith(appState: nextState);
+
+    unawaited(syncSmartDailyStreakReminder());
 
     final account = state.account;
     if (account == null) return;

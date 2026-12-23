@@ -40,6 +40,7 @@ class NotificationService {
   String _resolvedTimezoneName = 'UTC';
 
   static const int focusTimerNotificationId = 1001;
+  static const int dailyStreakNotificationId = 2001;
   static const int partnerAlertBaseId = 3000;
 
   static const String focusChannelId = 'focuspath_focus_timer_v2';
@@ -359,6 +360,105 @@ class NotificationService {
     } catch (error) {
       debugPrint('showPartnerNotification failed: $error');
     }
+  }
+
+  /// Builds encouraging dynamic copy for the smart daily streak reminder.
+  static String buildSmartStreakCopy({
+    required int streak,
+    String? activePartnerName,
+  }) {
+    final partner = activePartnerName?.trim() ?? '';
+    if (partner.isNotEmpty) {
+      return "Don't let $partner down! Keep your shared goal streak going.";
+    }
+    if (streak > 0) {
+      return "Don't lose your $streak-day streak!";
+    }
+    return 'Complete your daily streak!';
+  }
+
+  /// Hook 4: Smart zero-background-drain daily streak & shared-goal local reminder.
+  /// - If `enabled == false`, cancels any pending streak reminder.
+  /// - If `completedToday == true`, cancels today's reminder and schedules tomorrow's.
+  /// - If `completedToday == false`, schedules today at `hour:minute` (or tomorrow if
+  ///   that time already passed today).
+  /// Reuses `reminderChannelId` (`_v2`) and `task_reminder_bell`.
+  Future<NotificationScheduleResult> scheduleSmartDailyStreakReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required bool completedToday,
+    required int streak,
+    String? activePartnerName,
+    DateTime? nowOverride,
+    bool requestPermission = false,
+  }) async {
+    await initialize();
+    if (!enabled) {
+      await cancelDailyStreakReminder();
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    // Always cancel previous day's/old reminder before rescheduling.
+    await cancelDailyStreakReminder();
+    if (!_initialized) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    if (requestPermission) {
+      final allowed = await requestAndroidPermissions(requestExactAlarm: true);
+      if (!allowed) {
+        return const NotificationScheduleResult(
+          scheduled: false,
+          permissionGranted: false,
+        );
+      }
+    }
+
+    final now = nowOverride ?? DateTime.now();
+    final safeHour = hour.clamp(0, 23);
+    final safeMinute = minute.clamp(0, 59);
+    var target = DateTime(now.year, now.month, now.day, safeHour, safeMinute);
+
+    if (completedToday || !target.isAfter(now)) {
+      target = target.add(const Duration(days: 1));
+    }
+
+    final body = buildSmartStreakCopy(
+      streak: streak,
+      activePartnerName: activePartnerName,
+    );
+    final tzTime = tz.TZDateTime.from(target, tz.local);
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        reminderChannelId,
+        'Task & Practice Reminders',
+        channelDescription:
+            'Scheduled reminders for FocusPath tasks and practice.',
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
+      ),
+    );
+
+    return _scheduleWithFallback(
+      id: dailyStreakNotificationId,
+      scheduledDate: tzTime,
+      details: details,
+      title: 'FocusPath Daily Streak',
+      body: body,
+      payload: 'daily_streak_reminder',
+    );
+  }
+
+  /// Cancels any pending daily streak reminder notification.
+  Future<void> cancelDailyStreakReminder() async {
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id: dailyStreakNotificationId);
+    } catch (_) {}
   }
 
   Future<void> cancelNotification(int id) async {

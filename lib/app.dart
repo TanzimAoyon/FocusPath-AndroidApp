@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/services/app_settings_controller.dart';
 import 'core/theme/focuspath_colors.dart';
 import 'core/theme/focuspath_theme.dart';
 import 'features/auth/presentation/auth_controller.dart';
@@ -19,11 +20,14 @@ class FocusPathApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
+    final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp(
       title: 'FocusPath',
       debugShowCheckedModeBanner: false,
+      themeMode: settings.themeMode,
       theme: FocusPathTheme.light(useGoogleFonts: useGoogleFonts),
+      darkTheme: FocusPathTheme.dark(useGoogleFonts: useGoogleFonts),
       home: switch (authState.status) {
         AuthStatus.restoring => const _SplashRestoreScreen(),
         AuthStatus.unauthenticated => const AuthScreen(),
@@ -38,20 +42,21 @@ class _SplashRestoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: FocusPathColors.softSageBackground,
+    final fp = context.fp;
+    return Scaffold(
+      backgroundColor: fp.softCanvas,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            FocusPathBrandMark(size: 52),
-            SizedBox(height: 20),
+            const FocusPathBrandMark(size: 52),
+            const SizedBox(height: 20),
             SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2.6,
-                color: FocusPathColors.primaryGreen,
+                color: fp.accentGreen,
               ),
             ),
           ],

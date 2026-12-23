@@ -112,9 +112,9 @@ class _PartnerInviteSheetState extends ConsumerState<PartnerInviteSheet> {
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(context).size.height * 0.82,
           ),
-          decoration: const BoxDecoration(
-            color: FocusPathColors.cardSurface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          decoration: BoxDecoration(
+            color: context.fp.card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),

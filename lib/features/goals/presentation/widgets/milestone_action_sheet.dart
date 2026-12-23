@@ -135,9 +135,10 @@ class _MilestoneActionSheetState extends ConsumerState<MilestoneActionSheet> {
         maxChildSize: 0.94,
         builder: (context, scrollController) {
           return Container(
-            decoration: const BoxDecoration(
-              color: FocusPathColors.cardSurface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            decoration: BoxDecoration(
+              color: context.fp.card,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: ListView(
               controller: scrollController,
@@ -212,9 +213,9 @@ class _MilestoneActionSheetState extends ConsumerState<MilestoneActionSheet> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FCF5),
+                    color: context.fp.subtleSurface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: FocusPathColors.xpBorder),
+                    border: Border.all(color: context.fp.xpBorder),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

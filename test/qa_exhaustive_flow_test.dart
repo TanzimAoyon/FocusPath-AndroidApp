@@ -8,6 +8,7 @@ import 'package:focuspath_android_app/app.dart';
 import 'package:focuspath_android_app/core/network/api_client.dart';
 import 'package:focuspath_android_app/core/network/api_exception.dart';
 import 'package:focuspath_android_app/core/services/ambient_audio_service.dart';
+import 'package:focuspath_android_app/core/services/app_settings_controller.dart';
 import 'package:focuspath_android_app/core/services/focus_shield_lock_service.dart';
 import 'package:focuspath_android_app/core/services/notification_service.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
@@ -23,9 +24,13 @@ import 'package:focuspath_android_app/features/goals/presentation/widgets/milest
 import 'package:focuspath_android_app/features/partners/data/partner_repository.dart';
 import 'package:focuspath_android_app/features/partners/presentation/partner_controller.dart';
 import 'package:focuspath_android_app/features/partners/presentation/widgets/partner_invite_sheet.dart';
+import 'package:focuspath_android_app/features/practice/presentation/practice_screen.dart';
+import 'package:focuspath_android_app/features/profile/domain/progression_badges.dart';
+import 'package:focuspath_android_app/features/profile/presentation/profile_screen.dart';
 import 'package:focuspath_android_app/features/profile/presentation/widgets/activity_bar_chart.dart';
 import 'package:focuspath_android_app/features/review/presentation/weekly_review_screen.dart';
 import 'package:focuspath_android_app/features/roadmap/presentation/roadmap_screen.dart';
+import 'package:focuspath_android_app/features/settings/presentation/settings_screen.dart';
 import 'package:focuspath_android_app/features/state/data/app_state_repository.dart';
 import 'package:focuspath_android_app/features/state/domain/app_state_model.dart';
 import 'package:focuspath_android_app/features/state/domain/partner_models.dart';
@@ -333,6 +338,12 @@ class _QaNotificationService extends NotificationService {
   int reminderScheduleCalls = 0;
   int reminderCancelCalls = 0;
   int partnerNotifCalls = 0;
+  int dailyStreakScheduleCalls = 0;
+  int dailyStreakCancelCalls = 0;
+  bool? lastStreakCompletedToday;
+  String? lastStreakPartnerName;
+  int? lastStreakCount;
+  bool? lastStreakEnabled;
 
   @override
   Future<void> initialize() async {}
@@ -386,6 +397,37 @@ class _QaNotificationService extends NotificationService {
     String? payload,
   }) async {
     partnerNotifCalls++;
+  }
+
+  @override
+  Future<NotificationScheduleResult> scheduleSmartDailyStreakReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required bool completedToday,
+    required int streak,
+    String? activePartnerName,
+    DateTime? nowOverride,
+    bool requestPermission = false,
+  }) async {
+    lastStreakEnabled = enabled;
+    lastStreakCompletedToday = completedToday;
+    lastStreakPartnerName = activePartnerName;
+    lastStreakCount = streak;
+    if (!enabled) {
+      dailyStreakCancelCalls++;
+      return const NotificationScheduleResult(scheduled: false);
+    }
+    dailyStreakScheduleCalls++;
+    return const NotificationScheduleResult(
+      scheduled: true,
+      usedExactAlarm: true,
+    );
+  }
+
+  @override
+  Future<void> cancelDailyStreakReminder() async {
+    dailyStreakCancelCalls++;
   }
 }
 
@@ -1354,6 +1396,342 @@ void main() {
       await _scrollTo(tester, find.textContaining('Target date, next step'));
       await tester.tap(find.textContaining('Target date, next step'));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 9. Regression: Completed Practice Session Edit -> Save Without Crash/XP Dupe
+  // =========================================================================
+  testWidgets(
+    'QA 9: Editing and saving an already-completed Practice session preserves completion & XP with zero exceptions',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+      final notif = _QaNotificationService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: PracticeScreen())),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticeScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      // 1. Create a practice session
+      final created =
+          await container.read(authControllerProvider.notifier).createPractice(
+                title: 'Completed Drill Regression',
+                duration: 25,
+                plan: 'Original plan',
+              );
+      final practiceId = created['id'].toString();
+      await tester.pumpAndSettle();
+
+      // 2. Mark it completed -> earns +10 XP
+      final feedback = await container
+          .read(authControllerProvider.notifier)
+          .togglePractice(practiceId, true);
+      await tester.pumpAndSettle();
+      expect(feedback?.xpEarned, greaterThanOrEqualTo(10));
+      final xpAfterComplete = container.read(authControllerProvider).appState.xp;
+
+      // 3. Scroll to the completed card, tap Edit, modify title & plan, tap Save changes
+      await _scrollTo(tester, find.text('Completed Drill Regression'));
+      final cardFinder = find.ancestor(
+        of: find.text('Completed Drill Regression'),
+        matching: find.byType(Container),
+      ).first;
+      final editBtn = find.descendant(
+        of: cardFinder,
+        matching: find.text('Edit'),
+      );
+      await _scrollTo(tester, editBtn);
+      await tester.tap(editBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit practice session'), findsOneWidget);
+      expect(
+        find.text('Completed · Completion & XP preserved'),
+        findsOneWidget,
+      );
+
+      // Edit title & plan inside the modal sheet
+      final sheetFields = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(sheetFields.at(0), 'Updated Completed Drill');
+      await tester.enterText(sheetFields.at(1), 'Refined post-session notes');
+      await tester.tap(find.text('Save changes'));
+      // Pump through full bottom-sheet dismiss animation to verify zero controller-disposed errors
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      expect(tester.takeException(), isNull);
+
+      final updated = container
+          .read(authControllerProvider)
+          .appState
+          .practices
+          .firstWhere((p) => p['id'] == practiceId);
+      expect(updated['title'], 'Updated Completed Drill');
+      expect(updated['plan'], 'Refined post-session notes');
+      expect(updated['done'], isTrue);
+      expect(updated['xpAwarded'], isTrue);
+      expect(container.read(authControllerProvider).appState.xp, xpAfterComplete);
+    },
+  );
+
+  // =========================================================================
+  // 10. Theme Switcher (Day / Dark / Device) + Persistence + Dark Mode Rendering
+  // =========================================================================
+  testWidgets(
+    'QA 10: ThemeMode switcher persists Day/Dark/Device and renders Dark Mode cleanly at 360x800',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+            partnerRepositoryProvider
+                .overrideWithValue(_QaPartnerRepository(storage)),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const FocusPathApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Continue as guest'));
+      await tester.tap(find.text('Continue as guest'));
+      await tester.pumpAndSettle();
+
+      // Open Settings from Navigation Drawer
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Drawer),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SettingsScreen)),
+      );
+
+      // Switch Day -> Dark -> Device -> Dark and verify persistence
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(container.read(appSettingsProvider).themeMode, ThemeMode.dark);
+      expect((await AppSettingsState.loadFromPrefs()).themeMode, ThemeMode.dark);
+
+      await tester.tap(find.text('Device'));
+      await tester.pumpAndSettle();
+      expect(container.read(appSettingsProvider).themeMode, ThemeMode.system);
+      expect(
+        (await AppSettingsState.loadFromPrefs()).themeMode,
+        ThemeMode.system,
+      );
+
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+
+      // Return to shell in Dark Mode and inspect all 5 tabs cleanly
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      for (final tab in ['Goals', 'To-Do', 'Practice', 'Profile', 'Home']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(tab),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 11. Smart Daily Streak & Shared-Goal Notification System
+  // =========================================================================
+  testWidgets(
+    'QA 11: Smart daily streak reminders use dynamic copy and reschedule for tomorrow once daily progress is logged',
+    (tester) async {
+      // Dynamic copy checks
+      expect(
+        NotificationService.buildSmartStreakCopy(streak: 0),
+        'Complete your daily streak!',
+      );
+      expect(
+        NotificationService.buildSmartStreakCopy(streak: 7),
+        "Don't lose your 7-day streak!",
+      );
+      expect(
+        NotificationService.buildSmartStreakCopy(
+          streak: 7,
+          activePartnerName: 'Sam Rivera',
+        ),
+        "Don't let Sam Rivera down! Keep your shared goal streak going.",
+      );
+
+      final storage = _QaTokenStorage();
+      final notif = _QaNotificationService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+          ],
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SettingsScreen)),
+      );
+      // Clean state with 0 completed today + active Shared Goal
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: FocusPathAppState.empty().copyWith(
+          streak: 4,
+          goals: const [
+            GoalSummary(
+              id: 'g-shared',
+              title: 'Ship Together',
+              isShared: true,
+              sharedWith: SharedPartnerInfo(
+                id: 'p1',
+                name: 'Sam Rivera',
+                username: 'sam',
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Settings preview shows shared-goal friend message
+      expect(
+        find.text(
+          "Don't let Sam Rivera down! Keep your shared goal streak going.",
+        ),
+        findsOneWidget,
+      );
+
+      // Sync before completing today -> completedToday == false
+      await container
+          .read(authControllerProvider.notifier)
+          .syncSmartDailyStreakReminder();
+      expect(notif.lastStreakCompletedToday, isFalse);
+      expect(notif.lastStreakPartnerName, 'Sam Rivera');
+
+      // Completing a daily task automatically logs today & reschedules for tomorrow (completedToday == true)
+      await container.read(authControllerProvider.notifier).addDailyTask('Focus');
+      await container.read(authControllerProvider.notifier).toggleDailyTask(0, true);
+      await tester.pumpAndSettle();
+      expect(notif.lastStreakCompletedToday, isTrue);
+
+      // Toggling daily streak reminder Switch OFF cancels notification cleanly
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(notif.lastStreakEnabled, isFalse);
+      expect(notif.dailyStreakCancelCalls, greaterThanOrEqualTo(1));
+    },
+  );
+
+  // =========================================================================
+  // 12. Duolingo-Style Tiered Trophy Shelf & Pin-to-Profile Badge
+  // =========================================================================
+  testWidgets(
+    'QA 12: Trophy Shelf evaluates tiered badges, excludes abandoned focus exits from Iron Focus, and pins badge to Profile',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+
+      final richState = FocusPathAppState.empty().copyWith(
+        streak: 8, // Silver Streak Flame (>= 7)
+        xp: 420, // Silver XP Olympian (>= 350)
+        focusSessions: 1, // Bronze Iron Focus (>= 1)
+        activeDays: const ['2026-12-22', '2026-12-23', '2026-12-24'],
+        habits: const {'social': true, 'errands': false, 'sleep': true, 'break': false},
+        todos: const [
+          {'id': 't1', 'title': 'A', 'done': true},
+          {'id': 't2', 'title': 'B', 'done': true},
+          {'id': 't3', 'title': 'C', 'done': true},
+        ],
+        history: const [
+          {'type': 'focus', 'title': 'Real 00:00', 'date': '2026-12-24', 'minutes': 25, 'xp': 10},
+          {'type': 'focus_abandoned', 'title': 'Quit early', 'date': '2026-12-24', 'minutes': 50, 'xp': 0, 'completed': false, 'abandoned': true},
+        ],
+      );
+
+      final report = ProgressionBadgeEvaluator.evaluate(richState);
+      expect(report.badgeById('streak_flame')?.tier, BadgeTier.silver);
+      expect(report.badgeById('xp_olympian')?.tier, BadgeTier.silver);
+      expect(report.badgeById('iron_focus')?.tier, BadgeTier.bronze);
+      expect(report.badgeById('iron_focus')?.currentValue, 1);
+      expect(report.badgeById('task_crusher')?.tier, BadgeTier.bronze);
+      // Personal record longestFocusMinutes ignores abandoned 50m entry!
+      expect(report.records.longestFocusMinutes, 25);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(_QaNotificationService()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: ProfileScreen())),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ProfileScreen)),
+      );
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: richState,
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll to Trophy Shelf, tap Streak Flame, and pin it to profile
+      await _scrollTo(tester, find.text('Streak Flame'));
+      await tester.tap(find.text('Streak Flame'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pin to profile'), findsOneWidget);
+
+      await tester.tap(find.text('Pin to profile'));
+      await tester.pumpAndSettle();
+
+      expect(
+        container
+            .read(authControllerProvider)
+            .appState
+            .toJson()['pinnedBadgeId'],
+        'streak_flame',
+      );
+      await tester.drag(find.byType(ListView).first, const Offset(0, 600));
+      await tester.pumpAndSettle();
+      expect(find.text('Streak Flame · Silver'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

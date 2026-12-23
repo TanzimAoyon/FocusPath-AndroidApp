@@ -170,10 +170,11 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
                   bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
                 ),
                 child: Container(
-                  decoration: const BoxDecoration(
-                    color: FocusPathColors.cardSurface,
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(24)),
+                  decoration: BoxDecoration(
+                    color: Theme.of(sheetCtx).colorScheme.surface,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
                   ),
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -370,8 +371,11 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
       }
     }
 
-    titleCtrl.dispose();
-    notesCtrl.dispose();
+    // Dispose after bottom sheet pop transition completes so exiting TextFields never touch disposed controllers.
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      titleCtrl.dispose();
+      notesCtrl.dispose();
+    });
   }
 
   bool _matchesFilter(Map<String, dynamic> task, String filter) {
@@ -798,12 +802,12 @@ class _TodoTaskCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: done ? const Color(0xFFF5FAF1) : FocusPathColors.cardSurface,
+        color: done ? context.fp.completedSurface : context.fp.card,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
           color: done
-              ? FocusPathColors.milestoneBorder
-              : FocusPathColors.borderLine,
+              ? FocusPathColors.freshLeafGreen.withValues(alpha: 0.45)
+              : context.fp.border,
         ),
       ),
       child: Column(
@@ -828,8 +832,8 @@ class _TodoTaskCard extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         decoration: done ? TextDecoration.lineThrough : null,
                         color: done
-                            ? FocusPathColors.mutedInk
-                            : FocusPathColors.ink,
+                            ? context.fp.mutedInk
+                            : context.fp.ink,
                       ),
                     ),
                     if (notes.isNotEmpty) ...[

@@ -173,9 +173,9 @@ class _StageLessonScreenState extends ConsumerState<StageLessonScreen> {
     ].length;
 
     return Scaffold(
-      backgroundColor: FocusPathColors.creamBackground,
+      backgroundColor: context.fp.canvas,
       appBar: AppBar(
-        backgroundColor: FocusPathColors.creamBackground,
+        backgroundColor: context.fp.canvas,
         title: Text('Stage ${widget.stageIndex + 1} of 7'),
       ),
       body: ListView(
