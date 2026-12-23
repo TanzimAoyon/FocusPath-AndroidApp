@@ -5,13 +5,13 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 /// Native Android Focus Shield hook combining:
 /// 1. Screen wakelock (`wakelock_plus`) so countdown timers stay active.
 /// 2. Android Screen Pinning / Lock Task Mode via `MethodChannel`
-///    (`com.focuspath/screen_lock` -> `MainActivity.kt` `startLockTask()` / `stopLockTask()`).
+///    (`com.focuspath/screen_lock` -> `MainActivity.kt` `startLockTask()` / `stopLockTask()` / `isInLockTaskMode()`).
 class FocusShieldLockService {
-  const FocusShieldLockService();
+  const FocusShieldLockService({
+    MethodChannel? channel,
+  }) : _channel = channel ?? const MethodChannel('com.focuspath/screen_lock');
 
-  static const MethodChannel _channel = MethodChannel(
-    'com.focuspath/screen_lock',
-  );
+  final MethodChannel _channel;
 
   bool get isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

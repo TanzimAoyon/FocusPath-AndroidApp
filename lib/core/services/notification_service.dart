@@ -1,32 +1,60 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-/// Native Android local notification service with pre-wired hooks for:
+/// Result of attempting to schedule an Android local notification alarm.
+class NotificationScheduleResult {
+  const NotificationScheduleResult({
+    required this.scheduled,
+    this.usedExactAlarm = false,
+    this.permissionGranted = true,
+  });
+
+  final bool scheduled;
+  final bool usedExactAlarm;
+  final bool permissionGranted;
+}
+
+/// Native Android local notification service wired for:
 /// 1. Focus Shield timer completion alarms
 /// 2. Scheduled task & practice reminders
 /// 3. Co-Op Study Partner invite / nudge / XP boost alerts
+///
+/// Automatically resolves the device's local IANA timezone via Android's
+/// `com.focuspath/device_info` MethodChannel and falls back gracefully to
+/// inexact scheduling when exact-alarm permission is denied.
 class NotificationService {
-  NotificationService({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  NotificationService({
+    FlutterLocalNotificationsPlugin? plugin,
+    MethodChannel? deviceInfoChannel,
+  })  : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+        _deviceInfoChannel = deviceInfoChannel ??
+            const MethodChannel('com.focuspath/device_info');
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final MethodChannel _deviceInfoChannel;
   bool _initialized = false;
+  bool _timezonesInitialized = false;
+  String _resolvedTimezoneName = 'UTC';
 
   static const int focusTimerNotificationId = 1001;
   static const int partnerAlertBaseId = 3000;
 
-  static const String _focusChannelId = 'focuspath_focus_timer';
-  static const String _reminderChannelId = 'focuspath_task_reminders';
-  static const String _partnerChannelId = 'focuspath_partner_alerts';
+  static const String focusChannelId = 'focuspath_focus_timer_v2';
+  static const String reminderChannelId = 'focuspath_task_reminders_v2';
+  static const String partnerChannelId = 'focuspath_partner_alerts_v2';
+
+  static const String focusCompleteSoundResource = 'focus_complete_chime';
+  static const String taskReminderSoundResource = 'task_reminder_bell';
 
   bool get isInitialized => _initialized;
+  String get resolvedTimezoneName => _resolvedTimezoneName;
 
   Future<void> initialize() async {
+    await _ensureLocalTimezone();
     if (_initialized) return;
-
-    tz_data.initializeTimeZones();
 
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const initSettings = InitializationSettings(android: androidInit);
@@ -39,8 +67,41 @@ class NotificationService {
     }
   }
 
-  /// Requests Android 13+ notification permission and exact alarm permission when available.
-  Future<bool> requestAndroidPermissions() async {
+  Future<void> _ensureLocalTimezone() async {
+    if (_timezonesInitialized) return;
+    tz_data.initializeTimeZones();
+    _timezonesInitialized = true;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final tzId =
+            await _deviceInfoChannel.invokeMethod<String>('getLocalTimezone');
+        if (tzId != null && tzId.trim().isNotEmpty) {
+          tz.setLocalLocation(tz.getLocation(tzId.trim()));
+          _resolvedTimezoneName = tzId.trim();
+          return;
+        }
+      } catch (error) {
+        debugPrint('Local timezone lookup fallback to UTC: $error');
+      }
+    }
+
+    // Best-effort offset match when running outside Android (tests/desktop).
+    final localOffset = DateTime.now().timeZoneOffset;
+    for (final entry in tz.timeZoneDatabase.locations.entries) {
+      if (entry.value.currentTimeZone.offset == localOffset) {
+        tz.setLocalLocation(entry.value);
+        _resolvedTimezoneName = entry.key;
+        return;
+      }
+    }
+    tz.setLocalLocation(tz.UTC);
+    _resolvedTimezoneName = 'UTC';
+  }
+
+  /// Requests Android 13+ notification permission and exact alarm permission
+  /// cleanly on user action. Returns `true` if notifications are allowed.
+  Future<bool> requestAndroidPermissions({bool requestExactAlarm = true}) async {
     await initialize();
     final androidImpl = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -48,38 +109,125 @@ class NotificationService {
 
     final notifGranted =
         await androidImpl.requestNotificationsPermission() ?? false;
-    await androidImpl.requestExactAlarmsPermission();
+    if (requestExactAlarm) {
+      try {
+        await androidImpl.requestExactAlarmsPermission();
+      } catch (error) {
+        debugPrint('Exact alarm permission request skipped: $error');
+      }
+    }
     return notifGranted;
   }
 
+  Future<bool> _canUseExactAlarms() async {
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return false;
+    try {
+      return await androidImpl.canScheduleExactNotifications() ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<NotificationScheduleResult> _scheduleWithFallback({
+    required int id,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails details,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    final preferExact = await _canUseExactAlarms();
+    final primaryMode = preferExact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: primaryMode,
+        payload: payload,
+      );
+      return NotificationScheduleResult(
+        scheduled: true,
+        usedExactAlarm: preferExact,
+      );
+    } on PlatformException catch (error) {
+      if (preferExact) {
+        try {
+          await _plugin.zonedSchedule(
+            id: id,
+            title: title,
+            body: body,
+            scheduledDate: scheduledDate,
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: payload,
+          );
+          return const NotificationScheduleResult(
+            scheduled: true,
+            usedExactAlarm: false,
+          );
+        } catch (fallbackError) {
+          debugPrint('Inexact notification fallback failed: $fallbackError');
+        }
+      }
+      debugPrint('Notification scheduling failed: ${error.message}');
+      return const NotificationScheduleResult(scheduled: false);
+    } catch (error) {
+      debugPrint('Notification scheduling failed: $error');
+      return const NotificationScheduleResult(scheduled: false);
+    }
+  }
+
   /// Hook 1: Schedule an Android alarm for when a Focus Shield countdown finishes.
-  Future<void> scheduleFocusTimerCompletion({
+  Future<NotificationScheduleResult> scheduleFocusTimerCompletion({
     required Duration remaining,
     required String taskTitle,
+    bool requestPermission = false,
   }) async {
     await initialize();
-    if (!_initialized || remaining <= Duration.zero) return;
+    if (!_initialized || remaining <= Duration.zero) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    if (requestPermission) {
+      final allowed = await requestAndroidPermissions(requestExactAlarm: true);
+      if (!allowed) {
+        return const NotificationScheduleResult(
+          scheduled: false,
+          permissionGranted: false,
+        );
+      }
+    }
 
     final scheduledAt = tz.TZDateTime.now(tz.local).add(remaining);
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
-        _focusChannelId,
+        focusChannelId,
         'Focus Shield Timer',
         channelDescription:
             'Alerts when your Focus Shield countdown timer finishes.',
         importance: Importance.max,
         priority: Priority.high,
         category: AndroidNotificationCategory.alarm,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
 
-    await _plugin.zonedSchedule(
+    return _scheduleWithFallback(
       id: focusTimerNotificationId,
+      scheduledDate: scheduledAt,
+      details: details,
       title: 'Focus session complete!',
       body: 'Nice work staying focused on "$taskTitle".',
-      scheduledDate: scheduledAt,
-      notificationDetails: details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: 'focus_timer_complete',
     );
   }
@@ -87,38 +235,56 @@ class NotificationService {
   /// Cancels any pending Focus Shield completion alarm (e.g. on pause or early end).
   Future<void> cancelFocusTimerNotification() async {
     if (!_initialized) return;
-    await _plugin.cancel(id: focusTimerNotificationId);
+    try {
+      await _plugin.cancel(id: focusTimerNotificationId);
+    } catch (_) {}
   }
 
   /// Hook 2: Schedule a reminder for a To-Do task or Practice session.
-  Future<void> scheduleItemReminder({
+  /// Uses exact scheduling when granted, falling back gracefully to inexact.
+  Future<NotificationScheduleResult> scheduleItemReminder({
     required int id,
     required DateTime scheduledAt,
     required String title,
     String? body,
     String? payload,
+    bool requestPermission = true,
   }) async {
     await initialize();
-    if (!_initialized || !scheduledAt.isAfter(DateTime.now())) return;
+    if (!_initialized || !scheduledAt.isAfter(DateTime.now())) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    if (requestPermission) {
+      final allowed = await requestAndroidPermissions(requestExactAlarm: true);
+      if (!allowed) {
+        return const NotificationScheduleResult(
+          scheduled: false,
+          permissionGranted: false,
+        );
+      }
+    }
 
     final tzTime = tz.TZDateTime.from(scheduledAt, tz.local);
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
-        _reminderChannelId,
+        reminderChannelId,
         'Task & Practice Reminders',
-        channelDescription: 'Scheduled reminders for FocusPath tasks and practice.',
+        channelDescription:
+            'Scheduled reminders for FocusPath tasks and practice.',
         importance: Importance.high,
         priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
       ),
     );
 
-    await _plugin.zonedSchedule(
+    return _scheduleWithFallback(
       id: id,
+      scheduledDate: tzTime,
+      details: details,
       title: title,
       body: body ?? 'Time for your scheduled FocusPath block.',
-      scheduledDate: tzTime,
-      notificationDetails: details,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: payload,
     );
   }
@@ -135,26 +301,34 @@ class NotificationService {
 
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
-        _partnerChannelId,
+        partnerChannelId,
         'Study Partner Alerts',
         channelDescription:
             'Invitations, nudges, and XP boosts from your study partners.',
         importance: Importance.high,
         priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
       ),
     );
 
-    await _plugin.show(
-      id: partnerAlertBaseId + offsetId,
-      title: title,
-      body: body,
-      notificationDetails: details,
-      payload: payload,
-    );
+    try {
+      await _plugin.show(
+        id: partnerAlertBaseId + offsetId,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+    } catch (error) {
+      debugPrint('showPartnerNotification failed: $error');
+    }
   }
 
   Future<void> cancelNotification(int id) async {
     if (!_initialized) return;
-    await _plugin.cancel(id: id);
+    try {
+      await _plugin.cancel(id: id);
+    } catch (_) {}
   }
 }

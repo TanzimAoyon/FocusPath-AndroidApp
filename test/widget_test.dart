@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,11 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:focuspath_android_app/app.dart';
 import 'package:focuspath_android_app/core/network/api_client.dart';
+import 'package:focuspath_android_app/core/services/ambient_audio_service.dart';
+import 'package:focuspath_android_app/core/services/focus_shield_lock_service.dart';
+import 'package:focuspath_android_app/core/services/notification_service.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
 import 'package:focuspath_android_app/core/widgets/focuspath_avatar.dart';
 import 'package:focuspath_android_app/features/auth/domain/auth_account.dart';
 import 'package:focuspath_android_app/features/auth/presentation/auth_controller.dart';
 import 'package:focuspath_android_app/features/daily/presentation/daily_plan_screen.dart';
+import 'package:focuspath_android_app/features/focus_shield/presentation/focus_shield_screen.dart';
 import 'package:focuspath_android_app/features/goals/data/ai_repository.dart';
 import 'package:focuspath_android_app/features/goals/presentation/goals_screen.dart';
 import 'package:focuspath_android_app/features/practice/presentation/practice_screen.dart';
@@ -60,6 +65,55 @@ class _InMemoryTokenStorage extends SecureTokenStorage {
     _accessToken = null;
     _refreshToken = null;
   }
+}
+
+class _FakeAmbientAudioService extends AmbientAudioService {
+  final List<String> playedScenes = [];
+  double lastVolume = 0.65;
+  int pauseCalls = 0;
+  int resumeCalls = 0;
+  int stopCalls = 0;
+  String _scene = AmbientSoundCatalog.silenceId;
+
+  @override
+  String get currentSceneId => _scene;
+
+  @override
+  double get volume => lastVolume;
+
+  @override
+  Future<void> playScene(String sceneId, {double? volume}) async {
+    _scene = AmbientSoundCatalog.normalizeId(sceneId);
+    if (volume != null) lastVolume = volume.clamp(0.0, 1.0);
+    if (_scene == AmbientSoundCatalog.silenceId) {
+      stopCalls++;
+    } else {
+      playedScenes.add(_scene);
+    }
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    lastVolume = volume.clamp(0.0, 1.0);
+  }
+
+  @override
+  Future<void> pause({bool fade = true}) async {
+    pauseCalls++;
+  }
+
+  @override
+  Future<void> resume({bool fade = true}) async {
+    resumeCalls++;
+  }
+
+  @override
+  Future<void> stop({bool fade = true}) async {
+    stopCalls++;
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class _FakeAiRepository extends AiRepository {
@@ -121,9 +175,77 @@ class _FakeAiRepository extends AiRepository {
   }
 }
 
+class _FakeLockService extends FocusShieldLockService {
+  _FakeLockService();
+
+  bool pinned = false;
+  int startCalls = 0;
+  int stopCalls = 0;
+
+  @override
+  bool get isAndroid => true;
+
+  @override
+  Future<void> enableWakelock() async {}
+
+  @override
+  Future<void> disableWakelock() async {}
+
+  @override
+  Future<bool> startStrictScreenLock() async {
+    startCalls++;
+    pinned = true;
+    return true;
+  }
+
+  @override
+  Future<bool> stopStrictScreenLock() async {
+    stopCalls++;
+    pinned = false;
+    return true;
+  }
+
+  @override
+  Future<bool> isInStrictScreenLock() async => pinned;
+}
+
+class _FakeNotificationService extends NotificationService {
+  int focusScheduleCalls = 0;
+  int focusCancelCalls = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<NotificationScheduleResult> scheduleFocusTimerCompletion({
+    required Duration remaining,
+    required String taskTitle,
+    bool requestPermission = false,
+  }) async {
+    focusScheduleCalls++;
+    return const NotificationScheduleResult(
+      scheduled: true,
+      usedExactAlarm: true,
+    );
+  }
+
+  @override
+  Future<void> cancelFocusTimerNotification() async {
+    focusCancelCalls++;
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.focuspath/device_info'),
+      (call) async {
+        if (call.method == 'getLocalTimezone') return 'Asia/Dhaka';
+        return null;
+      },
+    );
   });
 
   test('Clean empty state for new authenticated accounts has zero demo items', () {
@@ -353,6 +475,170 @@ void main() {
       expect(FocusPathAvatar.normalizeForStorage('compass'), '🧭');
       expect(FocusPathAvatar.resolveVectorIcon('🧭'), Icons.explore_rounded);
       expect(FocusPathAvatar.resolveVectorIcon('compass'), Icons.explore_rounded);
+    },
+  );
+
+  testWidgets(
+    'Phase 3: NotificationService resolves Android local timezone and FocusShield handles manual unpin cleanly',
+    (tester) async {
+      final tokenStorage = _InMemoryTokenStorage();
+      final fakeLock = _FakeLockService();
+      final fakeNotif = _FakeNotificationService();
+      final fakeAudio = _FakeAmbientAudioService();
+
+      final realNotif = NotificationService();
+      await tester.runAsync(() => realNotif.initialize());
+      expect(realNotif.resolvedTimezoneName, 'Asia/Dhaka');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(tokenStorage),
+            focusShieldLockServiceProvider.overrideWithValue(fakeLock),
+            notificationServiceProvider.overrideWithValue(fakeNotif),
+            ambientAudioServiceProvider.overrideWithValue(fakeAudio),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FocusShieldScreen(
+                            taskTitle: 'Deep Focus Block',
+                            durationMinutes: 25,
+                            strictLockEnabled: true,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Launch Shield'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Launch Shield'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Allow 2s pin confirmation check
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(fakeLock.startCalls, 1);
+      expect(fakeNotif.focusScheduleCalls, 1);
+      expect(find.text('STRICT LOCK ACTIVE'), findsOneWidget);
+      expect(find.text('Hold 3s to emergency unlock'), findsOneWidget);
+      expect(find.text('Exact completion alarm active'), findsOneWidget);
+
+      // Simulate user manually unpinning via Android system gesture
+      fakeLock.pinned = false;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Screen pinning was exited early. Your timer is still running.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Re-pin'), findsOneWidget);
+
+      // Tap Complete now -> stops lock/wakelock, cancels alarm, and pops back to launcher
+      await tester.tap(find.text('Complete now'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(fakeLock.stopCalls, greaterThanOrEqualTo(1));
+      expect(fakeNotif.focusCancelCalls, greaterThanOrEqualTo(1));
+      expect(fakeAudio.stopCalls, greaterThanOrEqualTo(1));
+      expect(find.text('Launch Shield'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Ambient audio scenes (5 scenes + Off + volume) and custom _v2 notification chimes are wired',
+    (tester) async {
+      // Verify all 5 scenes + Off exist in catalog with bundled .ogg paths
+      expect(AmbientSoundCatalog.scenes.length, 6);
+      expect(
+        AmbientSoundCatalog.scenes.map((s) => s.id).toList(),
+        ['silence', 'rain', 'classroom', 'library', 'forest', 'morning'],
+      );
+      for (final scene in AmbientSoundCatalog.scenes.skip(1)) {
+        expect(scene.assetPath, 'assets/audio/${scene.id}.ogg');
+      }
+
+      // Verify bumped _v2 notification channels & custom raw resource chime names
+      expect(NotificationService.focusChannelId, endsWith('_v2'));
+      expect(NotificationService.reminderChannelId, endsWith('_v2'));
+      expect(NotificationService.partnerChannelId, endsWith('_v2'));
+      expect(
+        NotificationService.focusCompleteSoundResource,
+        'focus_complete_chime',
+      );
+      expect(
+        NotificationService.taskReminderSoundResource,
+        'task_reminder_bell',
+      );
+
+      final tokenStorage = _InMemoryTokenStorage();
+      final fakeLock = _FakeLockService();
+      final fakeNotif = _FakeNotificationService();
+      final fakeAudio = _FakeAmbientAudioService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(tokenStorage),
+            focusShieldLockServiceProvider.overrideWithValue(fakeLock),
+            notificationServiceProvider.overrideWithValue(fakeNotif),
+            ambientAudioServiceProvider.overrideWithValue(fakeAudio),
+          ],
+          child: const MaterialApp(
+            home: FocusShieldScreen(
+              taskTitle: 'Ambient Study Block',
+              durationMinutes: 25,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // All 5 scenes + Off are visible in Focus Shield ambient controls
+      expect(find.text('Off'), findsWidgets);
+      expect(find.text('Rain'), findsOneWidget);
+      expect(find.text('Real Classroom'), findsOneWidget);
+      expect(find.text('Library'), findsOneWidget);
+      expect(find.text('Forest'), findsOneWidget);
+      expect(find.text('Morning'), findsOneWidget);
+
+      // Select Library -> triggers AmbientAudioService.playScene('library') & shows volume slider
+      await tester.ensureVisible(find.text('Library'));
+      await tester.tap(find.text('Library'));
+      await tester.pump();
+      expect(fakeAudio.playedScenes, contains('library'));
+      expect(find.byType(Slider), findsOneWidget);
+
+      // Switch to Morning -> plays morning scene
+      await tester.ensureVisible(find.text('Morning'));
+      await tester.tap(find.text('Morning'));
+      await tester.pump();
+      expect(fakeAudio.playedScenes, contains('morning'));
+
+      // Pause session -> pauses ambient audio; Resume -> resumes ambient audio
+      await tester.ensureVisible(find.text('Pause session'));
+      await tester.tap(find.text('Pause session'));
+      await tester.pump();
+      expect(fakeAudio.pauseCalls, 1);
+
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      expect(fakeAudio.resumeCalls, 1);
     },
   );
 }

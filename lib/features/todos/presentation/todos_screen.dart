@@ -685,18 +685,21 @@ class _TodosScreenState extends ConsumerState<TodosScreen> {
                         linkedItemType: 'task',
                       ),
                       onRemind: () async {
-                        final ok = await ref
+                        final res = await ref
                             .read(authControllerProvider.notifier)
-                            .scheduleTodoReminder((task['id'] ?? '').toString());
+                            .scheduleTodoReminder(
+                              (task['id'] ?? '').toString(),
+                            );
                         if (!context.mounted) return;
+                        final message = !res.permissionGranted
+                            ? 'Allow notification permission in Android settings for reminders.'
+                            : res.scheduled
+                                ? (res.usedExactAlarm
+                                    ? 'Exact Android reminder scheduled.'
+                                    : 'Reminder scheduled (inexact mode).')
+                                : 'Could not schedule reminder on this device.';
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              ok
-                                  ? 'Android reminder scheduled for this task.'
-                                  : 'Enable notifications in Android settings for reminders.',
-                            ),
-                          ),
+                          SnackBar(content: Text(message)),
                         );
                       },
                       onEdit: () => _editTodo(task, goals),
@@ -748,7 +751,42 @@ class _TodoTaskCard extends StatelessWidget {
     final duration = (task['duration'] as num?)?.toInt() ?? 25;
     final milestoneTitle = (task['milestoneTitle'] ?? '').toString().trim();
 
-    return Container(
+    final id = (task['id'] ?? title).toString();
+    return Dismissible(
+      key: ValueKey<String>('todo_$id'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => onDelete(),
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: FocusPathColors.errorSurface,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: FocusPathColors.errorCoral.withValues(alpha: 0.35),
+          ),
+        ),
+        alignment: Alignment.centerRight,
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.delete_outline_rounded,
+              color: FocusPathColors.errorCoral,
+              size: 20,
+            ),
+            SizedBox(width: 6),
+            Text(
+              'Delete',
+              style: TextStyle(
+                color: FocusPathColors.errorCoral,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -867,6 +905,7 @@ class _TodoTaskCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

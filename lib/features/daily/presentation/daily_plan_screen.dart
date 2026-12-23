@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/services/ambient_audio_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -18,7 +21,10 @@ class DailyPlanScreen extends ConsumerStatefulWidget {
 class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
   final _topTaskController = TextEditingController();
   late final TextEditingController _blockNoteController;
+  late final AmbientAudioService _ambientAudio;
   bool _strictLockEnabled = false;
+  bool _previewingSound = false;
+  double _ambientVolume = 0.65;
 
   static const _durations = [10, 15, 25, 40, 50];
 
@@ -27,13 +33,44 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
     super.initState();
     final daily = ref.read(authControllerProvider).appState.daily;
     _blockNoteController = TextEditingController(text: daily.blockNote);
+    _ambientAudio = ref.read(ambientAudioServiceProvider);
+    _ambientVolume = _ambientAudio.volume;
   }
 
   @override
   void dispose() {
+    if (_previewingSound) {
+      unawaited(_ambientAudio.stop(fade: false));
+    }
     _topTaskController.dispose();
     _blockNoteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _selectSound(String soundId) async {
+    final normalized = AmbientSoundCatalog.normalizeId(soundId);
+    await ref
+        .read(authControllerProvider.notifier)
+        .updateDailySettings(sound: normalized);
+    if (!mounted) return;
+    if (normalized == AmbientSoundCatalog.silenceId) {
+      setState(() => _previewingSound = false);
+      await _ambientAudio.stop(fade: true);
+    } else if (_previewingSound) {
+      await _ambientAudio.playScene(normalized, volume: _ambientVolume);
+    }
+  }
+
+  Future<void> _toggleSoundPreview(String soundId) async {
+    final normalized = AmbientSoundCatalog.normalizeId(soundId);
+    if (normalized == AmbientSoundCatalog.silenceId) return;
+    if (_previewingSound) {
+      setState(() => _previewingSound = false);
+      await _ambientAudio.stop(fade: true);
+    } else {
+      setState(() => _previewingSound = true);
+      await _ambientAudio.playScene(normalized, volume: _ambientVolume);
+    }
   }
 
   Future<void> _addTopTask() async {
@@ -62,10 +99,7 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
     final energyValue = const ['high', 'medium', 'low'].contains(daily.energy)
         ? daily.energy
         : 'medium';
-    final soundValue = const ['silence', 'rain', 'classroom', 'forest']
-            .contains(appState.sound)
-        ? appState.sound
-        : 'silence';
+    final soundValue = AmbientSoundCatalog.normalizeId(appState.sound);
 
     return Scaffold(
       backgroundColor: FocusPathColors.creamBackground,
@@ -282,28 +316,141 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                       .read(authControllerProvider.notifier)
                       .updateDailySettings(blockNote: v),
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: soundValue,
-                  decoration: const InputDecoration(labelText: 'Focus ambience'),
-                  items: const [
-                    DropdownMenuItem(value: 'silence', child: Text('Silence')),
-                    DropdownMenuItem(value: 'rain', child: Text('Rain')),
-                    DropdownMenuItem(
-                      value: 'classroom',
-                      child: Text('Classroom'),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.graphic_eq_rounded,
+                      size: 18,
+                      color: FocusPathColors.webDeepGreen,
                     ),
-                    DropdownMenuItem(value: 'forest', child: Text('Forest')),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Focus ambience',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (soundValue != AmbientSoundCatalog.silenceId)
+                      TextButton.icon(
+                        onPressed: () => _toggleSoundPreview(soundValue),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: Icon(
+                          _previewingSound
+                              ? Icons.stop_circle_outlined
+                              : Icons.play_circle_outline_rounded,
+                          size: 16,
+                          color: FocusPathColors.webDeepGreen,
+                        ),
+                        label: Text(
+                          _previewingSound ? 'Stop preview' : 'Preview',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: FocusPathColors.webDeepGreen,
+                          ),
+                        ),
+                      ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      ref
-                          .read(authControllerProvider.notifier)
-                          .updateDailySettings(sound: v);
-                    }
-                  },
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AmbientSoundCatalog.scenes.map((scene) {
+                    final selected = soundValue == scene.id;
+                    return InkWell(
+                      onTap: () => _selectSound(scene.id),
+                      borderRadius: BorderRadius.circular(20),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? FocusPathColors.primaryGreen
+                              : FocusPathColors.subtleSurface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: selected
+                                ? FocusPathColors.primaryGreen
+                                : FocusPathColors.borderLine,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              scene.icon,
+                              size: 15,
+                              color: selected
+                                  ? Colors.white
+                                  : FocusPathColors.webDeepGreen,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              scene.label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: selected
+                                    ? Colors.white
+                                    : FocusPathColors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (soundValue != AmbientSoundCatalog.silenceId) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.volume_down_rounded,
+                        size: 18,
+                        color: FocusPathColors.mutedInk,
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: _ambientVolume,
+                          min: 0.0,
+                          max: 1.0,
+                          activeColor: FocusPathColors.primaryGreen,
+                          inactiveColor: FocusPathColors.borderLine,
+                          onChanged: (v) {
+                            setState(() => _ambientVolume = v);
+                            unawaited(_ambientAudio.setVolume(v));
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: 38,
+                        child: Text(
+                          '${(_ambientVolume * 100).round()}%',
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: FocusPathColors.mutedInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _DailyHabitRow(
                   value: _strictLockEnabled,
@@ -329,6 +476,9 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                         icon: Icons.play_arrow_rounded,
                         expand: true,
                         onPressed: () {
+                          if (_previewingSound) {
+                            setState(() => _previewingSound = false);
+                          }
                           final taskLabel =
                               _blockNoteController.text.trim().isNotEmpty
                                   ? _blockNoteController.text.trim()

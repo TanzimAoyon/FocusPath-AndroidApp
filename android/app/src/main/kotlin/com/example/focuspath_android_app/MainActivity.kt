@@ -6,10 +6,12 @@ import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val SCREEN_LOCK_CHANNEL = "com.focuspath/screen_lock"
+        private const val DEVICE_INFO_CHANNEL = "com.focuspath/device_info"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -20,7 +22,9 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "startLockTask" -> {
                         try {
-                            startLockTask()
+                            if (!isCurrentlyInLockTaskMode()) {
+                                startLockTask()
+                            }
                             result.success(true)
                         } catch (e: Exception) {
                             result.error(
@@ -48,6 +52,17 @@ class MainActivity : FlutterActivity() {
 
                     "isInLockTaskMode" -> {
                         result.success(isCurrentlyInLockTaskMode())
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_INFO_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getLocalTimezone" -> {
+                        result.success(TimeZone.getDefault().id)
                     }
 
                     else -> result.notImplemented()

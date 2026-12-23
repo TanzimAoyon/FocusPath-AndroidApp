@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,18 +30,46 @@ class MainShellScreen extends ConsumerStatefulWidget {
   ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  Timer? _partnerPollTimer;
+  bool _isForeground = true;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      final session = ref.read(authControllerProvider);
-      if (!session.isGuest && (session.account?.isAuthenticated ?? false)) {
-        ref.read(partnerControllerProvider.notifier).loadOverview();
-      }
-    });
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(_pollPartnersIfAuthenticated);
+    _partnerPollTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (_isForeground) _pollPartnersIfAuthenticated();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _partnerPollTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    if (_isForeground) {
+      _pollPartnersIfAuthenticated();
+    }
+  }
+
+  void _pollPartnersIfAuthenticated() {
+    if (!mounted) return;
+    final session = ref.read(authControllerProvider);
+    if (!session.isGuest && (session.account?.isAuthenticated ?? false)) {
+      ref.read(partnerControllerProvider.notifier).loadOverview();
+    }
   }
 
   void _navigateToTab(int index) {

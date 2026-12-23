@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/services/ambient_audio_service.dart';
 import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
@@ -108,6 +109,14 @@ final notificationServiceProvider = Provider<NotificationService>(
 final focusShieldLockServiceProvider = Provider<FocusShieldLockService>(
   (ref) => const FocusShieldLockService(),
 );
+
+final ambientAudioServiceProvider = Provider<AmbientAudioService>((ref) {
+  final service = AmbientAudioService();
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
+});
 
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(tokenStorage: ref.watch(secureTokenStorageProvider)),
@@ -713,7 +722,7 @@ class AuthController extends Notifier<AuthSessionState> {
     );
 
     if (reminder) {
-      await _scheduleTaskNotification(task);
+      unawaited(_scheduleItemNotification(task, kind: 'todo'));
     }
     return task;
   }
@@ -751,7 +760,7 @@ class AuthController extends Notifier<AuthSessionState> {
 
     if (updatedItem != null) {
       if (reminder) {
-        await _scheduleTaskNotification(updatedItem!);
+        await _scheduleItemNotification(updatedItem!, kind: 'todo');
       } else {
         await _notifications.cancelNotification(_notificationIdForItem(id));
       }
@@ -844,9 +853,11 @@ class AuthController extends Notifier<AuthSessionState> {
     await _persistState(state.appState.copyWith(todos: nextTodos));
   }
 
-  Future<bool> scheduleTodoReminder(String id) async {
+  Future<NotificationScheduleResult> scheduleTodoReminder(String id) async {
     final idx = state.appState.todos.indexWhere((t) => t['id']?.toString() == id);
-    if (idx == -1) return false;
+    if (idx == -1) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
     final updated = <String, dynamic>{
       ...state.appState.todos[idx],
       'reminder': true,
@@ -854,14 +865,34 @@ class AuthController extends Notifier<AuthSessionState> {
     final nextTodos = List<Map<String, dynamic>>.from(state.appState.todos)
       ..[idx] = updated;
     await _persistState(state.appState.copyWith(todos: nextTodos));
-    return _scheduleTaskNotification(updated);
+    return _scheduleItemNotification(updated, kind: 'todo');
   }
 
-  Future<bool> _scheduleTaskNotification(Map<String, dynamic> task) async {
-    final dateStr = (task['date'] ?? FocusPathAppState.todayKey()).toString();
-    final timeStr = (task['time'] ?? '').toString().trim();
-    final id = (task['id'] ?? '').toString();
-    final title = (task['title'] ?? 'FocusPath task').toString();
+  Future<NotificationScheduleResult> schedulePracticeReminder(String id) async {
+    final idx =
+        state.appState.practices.indexWhere((p) => p['id']?.toString() == id);
+    if (idx == -1) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
+    final updated = <String, dynamic>{
+      ...state.appState.practices[idx],
+      'reminder': true,
+    };
+    final nextPractices =
+        List<Map<String, dynamic>>.from(state.appState.practices)
+          ..[idx] = updated;
+    await _persistState(state.appState.copyWith(practices: nextPractices));
+    return _scheduleItemNotification(updated, kind: 'practice');
+  }
+
+  Future<NotificationScheduleResult> _scheduleItemNotification(
+    Map<String, dynamic> item, {
+    required String kind,
+  }) async {
+    final dateStr = (item['date'] ?? FocusPathAppState.todayKey()).toString();
+    final timeStr = (item['time'] ?? '').toString().trim();
+    final id = (item['id'] ?? '').toString();
+    final title = (item['title'] ?? 'FocusPath reminder').toString();
 
     final parsedDate = DateTime.tryParse(dateStr) ?? DateTime.now();
     int hour = 9;
@@ -882,19 +913,16 @@ class AuthController extends Notifier<AuthSessionState> {
       scheduledAt = DateTime.now().add(const Duration(minutes: 1));
     }
 
-    try {
-      await _notifications.requestAndroidPermissions();
-      await _notifications.scheduleItemReminder(
-        id: _notificationIdForItem(id),
-        scheduledAt: scheduledAt,
-        title: 'FocusPath reminder',
-        body: title,
-        payload: 'todo:$id',
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
+    return _notifications.scheduleItemReminder(
+      id: _notificationIdForItem(id),
+      scheduledAt: scheduledAt,
+      title: kind == 'practice'
+          ? 'FocusPath practice reminder'
+          : 'FocusPath task reminder',
+      body: title,
+      payload: '$kind:$id',
+      requestPermission: true,
+    );
   }
 
   // =========================================================================
@@ -1049,6 +1077,7 @@ class AuthController extends Notifier<AuthSessionState> {
     final next = state.appState.practices
         .where((p) => p['id']?.toString() != id)
         .toList();
+    await _notifications.cancelNotification(_notificationIdForItem(id));
     await _persistState(state.appState.copyWith(practices: next));
   }
 
@@ -1147,6 +1176,8 @@ class AuthController extends Notifier<AuthSessionState> {
     required String title,
     required int durationMinutes,
     required bool interrupted,
+    bool strictLockEnabled = false,
+    bool lockBrokenEarly = false,
     String? linkedItemId,
     String? linkedItemType,
   }) async {
@@ -1164,6 +1195,8 @@ class AuthController extends Notifier<AuthSessionState> {
       'time': _nowTimeLabel(),
       'xp': sessionXp,
       'minutes': durationMinutes,
+      'strictLockEnabled': strictLockEnabled,
+      'lockBrokenEarly': lockBrokenEarly,
       'taskId': ?linkedItemId,
       if (state.appState.activeGoal != null)
         'goalId': state.appState.activeGoal!.id,
