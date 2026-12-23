@@ -2,18 +2,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/focuspath_colors.dart';
+import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../goals/presentation/goals_screen.dart';
+import '../../home/presentation/home_screen.dart';
+import '../../partners/presentation/partner_controller.dart';
+import '../../profile/presentation/profile_screen.dart';
 import '../../state/domain/app_state_model.dart';
 import 'widgets/focuspath_brand_mark.dart';
 import 'widgets/top_status_pills.dart';
 
-/// Phase 1 primary 5-tab mobile navigation shell (Home, Goals, To-Do, Practice, Profile).
+/// Primary 5-tab mobile navigation shell (Home, Goals, To-Do, Practice, Profile).
 ///
-/// Reflects either:
-/// - Clean empty state for brand-new authenticated accounts (or hydrated remote state), OR
-/// - Local-only Guest Mode demo state.
-///
-/// Mentor Mode is intentionally excluded; Co-Op Study Partner hooks are preserved.
+/// Phase 2 wires interactive Home, 7-stage Roadmap, Goal Creation + AI Roadmaps,
+/// Sequential Milestones + AI Suggestions, Co-Op Study Partners, and Profile Progression.
+/// Full To-Do/Practice scheduling, Daily Plan, and Focus Shield countdown timer
+/// are scheduled for Phase 3. Mentor Mode is strictly excluded.
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
@@ -25,20 +29,50 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   int _selectedIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      final session = ref.read(authControllerProvider);
+      if (!session.isGuest && (session.account?.isAuthenticated ?? false)) {
+        ref.read(partnerControllerProvider.notifier).loadOverview();
+      }
+    });
+  }
+
+  void _navigateToTab(int index) {
+    if (index == _selectedIndex) return;
+    setState(() => _selectedIndex = index);
+    if (index == 1) {
+      final session = ref.read(authControllerProvider);
+      if (!session.isGuest && (session.account?.isAuthenticated ?? false)) {
+        ref.read(partnerControllerProvider.notifier).loadOverview();
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final session = ref.watch(authControllerProvider);
     final appState = session.appState;
 
     final tabs = <Widget>[
-      _HomeOverviewTab(session: session),
-      _GoalsPlaceholderTab(appState: appState, isGuest: session.isGuest),
-      _TodosPlaceholderTab(appState: appState),
-      _PracticePlaceholderTab(appState: appState),
-      _ProfileTab(session: session),
+      HomeScreen(onNavigateToTab: _navigateToTab),
+      GoalsScreen(onNavigateToTab: _navigateToTab),
+      _Phase3TodosPreviewTab(
+        appState: appState,
+        onOpenGoals: () => _navigateToTab(1),
+      ),
+      _Phase3PracticePreviewTab(
+        appState: appState,
+        onOpenGoals: () => _navigateToTab(1),
+      ),
+      const ProfileScreen(),
     ];
 
     return Scaffold(
+      backgroundColor: FocusPathColors.creamBackground,
       appBar: AppBar(
+        backgroundColor: FocusPathColors.creamBackground,
         titleSpacing: 16,
         title: const FocusPathBrandMark(size: 34),
         actions: [
@@ -48,7 +82,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
               child: SizedBox(
                 width: 16,
                 height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: FocusPathColors.primaryGreen,
+                ),
               ),
             ),
           Padding(
@@ -64,257 +101,38 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         index: _selectedIndex,
         children: tabs,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.flag_outlined),
-            selectedIcon: Icon(Icons.flag_rounded),
-            label: 'Goals',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.checklist_outlined),
-            selectedIcon: Icon(Icons.checklist_rounded),
-            label: 'To-Do',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.school_outlined),
-            selectedIcon: Icon(Icons.school_rounded),
-            label: 'Practice',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profile',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HomeOverviewTab extends ConsumerWidget {
-  const _HomeOverviewTab({required this.session});
-
-  final AuthSessionState session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final appState = session.appState;
-    final displayName = appState.profile.name.isNotEmpty
-        ? appState.profile.name
-        : (session.account?.name ?? 'Learner');
-    final activeGoal = appState.activeGoal;
-
-    return RefreshIndicator(
-      color: FocusPathColors.primaryGreen,
-      onRefresh: () =>
-          ref.read(authControllerProvider.notifier).refreshRemoteState(),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: [
-          if (session.isGuest) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: FocusPathColors.streakBackground,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: FocusPathColors.streakBorder),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.offline_pin_outlined,
-                    color: FocusPathColors.streakForeground,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Guest Mode — sample data stays on this device and is not synced.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: FocusPathColors.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.read(authControllerProvider.notifier).signOut(),
-                    child: const Text('Sign in'),
-                  ),
-                ],
-              ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: FocusPathColors.borderLine)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: _navigateToTab,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
             ),
-            const SizedBox(height: 14),
-          ],
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  FocusPathColors.heroGradientStart,
-                  FocusPathColors.heroGradientEnd,
-                ],
-              ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: FocusPathColors.borderLine),
+            NavigationDestination(
+              icon: Icon(Icons.flag_outlined),
+              selectedIcon: Icon(Icons.flag_rounded),
+              label: 'Goals',
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ONE STEP AT A TIME',
-                  style: theme.textTheme.labelSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Welcome, $displayName',
-                  style: theme.textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  activeGoal != null
-                      ? 'Active goal: ${activeGoal.title}'
-                      : 'Your account starts clean with 0 goals, 0 XP, and 0 streak. Create your first goal to begin your roadmap.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: FocusPathColors.mutedInk,
-                  ),
-                ),
-              ],
+            NavigationDestination(
+              icon: Icon(Icons.checklist_outlined),
+              selectedIcon: Icon(Icons.checklist_rounded),
+              label: 'To-Do',
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _MetricTile(
-                  value: '${appState.completedStages.length}/7',
-                  label: 'Roadmap stages',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricTile(
-                  value: '${appState.goals.length}',
-                  label: 'Active goals',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricTile(
-                  value: '${appState.minutesTarget} min',
-                  label: 'Focus target',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.shield_outlined,
-                        color: FocusPathColors.primaryGreen,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Android Native Hooks Ready',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Local notification channels and Focus Shield Android Lock Task hooks are configured for Phase 2 timers, reminders, and study partner alerts.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final granted = await ref
-                              .read(notificationServiceProvider)
-                              .requestAndroidPermissions();
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                granted
-                                    ? 'Android notifications enabled for FocusPath.'
-                                    : 'Notification permission can be enabled in Android settings.',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                        label: const Text('Enable notifications'),
-                      ),
-                      Chip(
-                        avatar: const Icon(
-                          Icons.lock_clock_outlined,
-                          size: 16,
-                          color: FocusPathColors.deepForestGreen,
-                        ),
-                        label: const Text('Focus Shield Bridge Ready'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            NavigationDestination(
+              icon: Icon(Icons.school_outlined),
+              selectedIcon: Icon(Icons.school_rounded),
+              label: 'Practice',
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.value,
-    required this.label,
-  });
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
             ),
           ],
         ),
@@ -323,341 +141,293 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-class _GoalsPlaceholderTab extends StatelessWidget {
-  const _GoalsPlaceholderTab({
+/// Shows live tasks synced from state / added via Milestone AI Suggestions.
+/// Full To-Do creation, time-window filters, reminders, and Focus Shield launch arrive in Phase 3.
+class _Phase3TodosPreviewTab extends StatelessWidget {
+  const _Phase3TodosPreviewTab({
     required this.appState,
-    required this.isGuest,
+    required this.onOpenGoals,
   });
 
   final FocusPathAppState appState;
-  final bool isGuest;
+  final VoidCallback onOpenGoals;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (appState.goals.isEmpty) {
-      return _EmptySectionView(
-        icon: Icons.flag_outlined,
-        title: 'No goals yet',
-        subtitle:
-            'Your authenticated account starts cleanly at 0 goals. Phase 2 will unlock AI 3-tier roadmaps and Co-Op Study Partner invites here.',
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: appState.goals.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final goal = appState.goals[index];
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(goal.title, style: theme.textTheme.titleMedium),
-                    ),
-                    if (goal.isSharedGoal)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: FocusPathColors.sharedGoalBg,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Shared Goal',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: FocusPathColors.sharedGoalFg,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                if (goal.why.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(goal.why, style: theme.textTheme.bodySmall),
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Chip(
-                      label: Text('Short ${goal.shortProgress.round()}%'),
-                    ),
-                    Chip(
-                      avatar: goal.isMidUnlocked
-                          ? null
-                          : const Icon(Icons.lock_outline, size: 15),
-                      label: Text('Mid ${goal.midProgress.round()}%'),
-                    ),
-                    Chip(
-                      avatar: goal.isLongUnlocked
-                          ? null
-                          : const Icon(Icons.lock_outline, size: 15),
-                      label: Text('Long ${goal.longProgress.round()}%'),
-                    ),
-                  ],
-                ),
-                if (isGuest) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sign in to invite a Study Partner to this goal.',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _TodosPlaceholderTab extends StatelessWidget {
-  const _TodosPlaceholderTab({required this.appState});
-
-  final FocusPathAppState appState;
-
-  @override
-  Widget build(BuildContext context) {
-    if (appState.todos.isEmpty) {
-      return const _EmptySectionView(
-        icon: Icons.checklist_rounded,
-        title: 'Your To-Do list is clear',
-        subtitle:
-            'Add milestone tasks, schedule Android reminders, and launch Focus Shield time blocks in Phase 2.',
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: appState.todos.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final item = appState.todos[index];
-        final done = item['done'] == true;
-        return Card(
-          child: ListTile(
-            leading: Icon(
-              done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-              color: done
-                  ? FocusPathColors.primaryGreen
-                  : FocusPathColors.mutedInk,
-            ),
-            title: Text(
-              (item['title'] ?? 'Untitled task').toString(),
-              style: TextStyle(
-                decoration: done ? TextDecoration.lineThrough : null,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            subtitle: Text('${item['duration'] ?? 25} min'),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PracticePlaceholderTab extends StatelessWidget {
-  const _PracticePlaceholderTab({required this.appState});
-
-  final FocusPathAppState appState;
-
-  @override
-  Widget build(BuildContext context) {
-    if (appState.practices.isEmpty) {
-      return const _EmptySectionView(
-        icon: Icons.school_outlined,
-        title: 'No practice sessions scheduled',
-        subtitle:
-            'Repeatable skill-building sessions and AI milestone practice plans arrive in Phase 2.',
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: appState.practices.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final item = appState.practices[index];
-        return Card(
-          child: ListTile(
-            leading: const Icon(
-              Icons.auto_awesome_outlined,
-              color: FocusPathColors.primaryGreen,
-            ),
-            title: Text(
-              (item['title'] ?? 'Practice session').toString(),
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              '${item['cadence'] ?? 'daily'} · ${item['duration'] ?? 25} min',
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ProfileTab extends ConsumerWidget {
-  const _ProfileTab({required this.session});
-
-  final AuthSessionState session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final profile = session.appState.profile;
-    final displayName = profile.name.isNotEmpty
-        ? profile.name
-        : (session.account?.name ?? 'Learner');
-
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: FocusPathColors.softMint,
-                  child: Text(
-                    profile.avatar.isNotEmpty ? profile.avatar : '👤',
-                    style: const TextStyle(fontSize: 26),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(displayName, style: theme.textTheme.titleLarge),
-                      if (profile.handle.isNotEmpty)
-                        Text(
-                          '@${profile.handle}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: FocusPathColors.deepForestGreen,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      Text(
-                        session.isGuest
-                            ? 'Local Guest Mode'
-                            : (session.account?.email ?? ''),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        const FocusPathHeroBanner(
+          eyebrow: 'Your task centre',
+          title: 'Plan it. Prioritise it. Finish it.',
+          description:
+              'Tasks added from AI Milestone Suggestions appear here immediately. Full To-Do creation, time-window filters, exact Android reminders, and Focus Shield time blocks arrive in Phase 3.',
+          icon: Icons.checklist_rounded,
         ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
+        const SizedBox(height: 16),
+        if (appState.todos.isEmpty)
+          FocusPathEmptyState(
+            icon: Icons.checklist_rounded,
+            title: 'Your To-Do list is clear',
+            subtitle:
+                'Tap any unlocked milestone on the Goals tab to generate AI task suggestions and add them here.',
+            action: FocusPathButton(
+              label: 'Explore Goals & Milestones',
+              icon: Icons.flag_outlined,
+              variant: FocusPathButtonVariant.secondary,
+              compact: true,
+              onPressed: onOpenGoals,
+            ),
+          )
+        else
+          FocusPathCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.group_outlined,
-                      color: FocusPathColors.primaryGreen,
-                    ),
-                    const SizedBox(width: 8),
                     Text(
-                      'Co-Op Study Partners',
-                      style: theme.textTheme.titleMedium,
+                      'Synced tasks',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const Spacer(),
+                    FocusPathBadge(
+                      label: '${appState.openTodoCount} open',
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  session.isGuest
-                      ? 'Sign in with a FocusPath account to invite friends by username, track Shared Weekly XP, and send nudges or +25 XP boosts.'
-                      : 'Ready for Study Partner invites, Shared Goals, and weekly XP boosts via FocusPath Co-Op endpoints.',
-                  style: theme.textTheme.bodySmall,
-                ),
+                const SizedBox(height: 12),
+                for (final item in appState.todos) _SyncedTaskCard(item: item),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-          onPressed: session.isBusy
-              ? null
-              : () => ref.read(authControllerProvider.notifier).signOut(),
-          icon: const Icon(Icons.logout_rounded),
-          label: Text(session.isGuest ? 'Exit Guest Mode' : 'Sign out'),
-        ),
       ],
     );
   }
 }
 
-class _EmptySectionView extends StatelessWidget {
-  const _EmptySectionView({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
+class _SyncedTaskCard extends StatelessWidget {
+  const _SyncedTaskCard({required this.item});
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+  final Map<String, dynamic> item;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: const BoxDecoration(
-                color: FocusPathColors.softMint,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                size: 36,
-                color: FocusPathColors.primaryGreen,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              style: theme.textTheme.bodySmall?.copyWith(fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+    final done = item['done'] == true;
+    final notes = (item['notes'] ?? '').toString().trim();
+    final priority = (item['priority'] ?? 'medium').toString();
+    final duration = item['duration'] ?? 25;
+    final date = (item['date'] ?? '').toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: done ? const Color(0xFFF5FAF1) : FocusPathColors.cardSurface,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: FocusPathColors.borderLine),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 20,
+                color: done
+                    ? FocusPathColors.freshLeafGreen
+                    : FocusPathColors.mutedInk,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (item['title'] ?? 'Untitled task').toString(),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        decoration: done ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    if (notes.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(notes, style: theme.textTheme.bodySmall),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FocusPathPriorityBadge(priority: priority),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              if (date.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 13,
+                      color: FocusPathColors.subtleMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(date, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 13,
+                    color: FocusPathColors.subtleMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text('$duration min', style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows live practice sessions synced from state / added via Milestone AI Suggestions.
+/// Full Practice Studio scheduling & Focus Shield countdown arrive in Phase 3.
+class _Phase3PracticePreviewTab extends StatelessWidget {
+  const _Phase3PracticePreviewTab({
+    required this.appState,
+    required this.onOpenGoals,
+  });
+
+  final FocusPathAppState appState;
+  final VoidCallback onOpenGoals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      children: [
+        const FocusPathHeroBanner(
+          eyebrow: 'Practice studio',
+          title: 'Make practice a session, not a checkbox.',
+          description:
+              'Practice sessions added from AI Milestone Suggestions appear here live. Full cadence presets, session timers, and Focus Shield strict lock arrive in Phase 3.',
+          icon: Icons.school_outlined,
+        ),
+        const SizedBox(height: 16),
+        if (appState.practices.isEmpty)
+          FocusPathEmptyState(
+            icon: Icons.school_outlined,
+            title: 'No practice sessions yet',
+            subtitle:
+                'Tap any unlocked milestone on the Goals tab to add tailored AI practice sessions here.',
+            action: FocusPathButton(
+              label: 'Explore Goals & Milestones',
+              icon: Icons.flag_outlined,
+              variant: FocusPathButtonVariant.secondary,
+              compact: true,
+              onPressed: onOpenGoals,
+            ),
+          )
+        else
+          FocusPathCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Synced practice sessions',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const Spacer(),
+                    FocusPathBadge(
+                      label: '${appState.practices.length} total',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final item in appState.practices)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: FocusPathColors.cardSurface,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: FocusPathColors.borderLine),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.auto_awesome_outlined,
+                              size: 18,
+                              color: FocusPathColors.webDeepGreen,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                (item['title'] ?? 'Practice session').toString(),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            FocusPathPriorityBadge(
+                              priority: (item['priority'] ?? 'medium').toString(),
+                            ),
+                          ],
+                        ),
+                        if ((item['plan'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            item['plan'].toString(),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.repeat_rounded,
+                              size: 13,
+                              color: FocusPathColors.subtleMuted,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${item['cadence'] ?? 'daily'} · ${item['duration'] ?? 25} min',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

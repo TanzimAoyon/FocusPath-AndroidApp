@@ -8,7 +8,7 @@ class PartnerProfile {
     required this.userId,
     required this.displayName,
     required this.username,
-    this.avatar = '👤',
+    this.avatar = 'person',
   });
 
   factory PartnerProfile.fromJson(Map<String, dynamic> json) {
@@ -17,7 +17,7 @@ class PartnerProfile {
       displayName: (json['display_name'] ?? json['name'] ?? 'FocusPath learner')
           .toString(),
       username: (json['username'] ?? '').toString(),
-      avatar: (json['avatar'] ?? '👤').toString(),
+      avatar: (json['avatar'] ?? 'person').toString(),
     );
   }
 
@@ -25,6 +25,42 @@ class PartnerProfile {
   final String displayName;
   final String username;
   final String avatar;
+
+  Map<String, dynamic> toJson() => {
+        'id': userId,
+        'name': displayName,
+        'username': username,
+        'avatar': avatar,
+      };
+}
+
+class PartnerActivityStats {
+  const PartnerActivityStats({
+    this.weeklyXp = 0,
+    this.activeDays = 0,
+    this.dailyActivity = const [],
+    this.xp = 0,
+    this.streak = 0,
+  });
+
+  factory PartnerActivityStats.fromJson(Map<String, dynamic> json) {
+    final rawDays = json['daily_activity'];
+    return PartnerActivityStats(
+      weeklyXp: (json['weekly_xp'] as num?)?.toInt() ?? 0,
+      activeDays: (json['active_days'] as num?)?.toInt() ?? 0,
+      dailyActivity: rawDays is List
+          ? rawDays.map((e) => e.toString()).toList()
+          : const [],
+      xp: (json['xp'] as num?)?.toInt() ?? 0,
+      streak: (json['streak'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final int weeklyXp;
+  final int activeDays;
+  final List<String> dailyActivity;
+  final int xp;
+  final int streak;
 }
 
 class PartnerInvitation {
@@ -37,14 +73,46 @@ class PartnerInvitation {
     required this.receiverId,
     required this.status,
     required this.partner,
+    this.senderName = '',
+    this.senderUsername = '',
+    this.receiverName = '',
+    this.receiverUsername = '',
     this.sharedWeeklyXp = 0,
     this.partnerXp = 0,
     this.partnerStreak = 0,
+    this.yourActivity = const PartnerActivityStats(),
+    this.partnerActivity = const PartnerActivityStats(),
     this.createdAt,
   });
 
   factory PartnerInvitation.fromJson(Map<String, dynamic> json) {
     final partnerJson = json['partner'];
+    final senderJson = json['sender'];
+    final receiverJson = json['receiver'];
+    final yourActJson = json['your_activity'];
+    final partnerActJson = json['partner_activity'];
+
+    final senderName = (senderJson is Map<String, dynamic>
+            ? senderJson['name']
+            : null) ??
+        json['sender_name'] ??
+        '';
+    final senderUsername = (senderJson is Map<String, dynamic>
+            ? senderJson['username']
+            : null) ??
+        json['sender_username'] ??
+        '';
+    final receiverName = (receiverJson is Map<String, dynamic>
+            ? receiverJson['name']
+            : null) ??
+        json['receiver_name'] ??
+        '';
+    final receiverUsername = (receiverJson is Map<String, dynamic>
+            ? receiverJson['username']
+            : null) ??
+        json['receiver_username'] ??
+        '';
+
     return PartnerInvitation(
       id: (json['partnership_id'] ?? json['id'] ?? '').toString(),
       goalId: (json['goal_id'] ?? '').toString(),
@@ -57,12 +125,24 @@ class PartnerInvitation {
           ? PartnerProfile.fromJson(partnerJson)
           : PartnerProfile(
               userId: (json['sender_id'] ?? '').toString(),
-              displayName: (json['sender_name'] ?? 'Study Partner').toString(),
-              username: (json['sender_username'] ?? '').toString(),
+              displayName: senderName.toString().isNotEmpty
+                  ? senderName.toString()
+                  : 'Study Partner',
+              username: senderUsername.toString(),
             ),
+      senderName: senderName.toString(),
+      senderUsername: senderUsername.toString(),
+      receiverName: receiverName.toString(),
+      receiverUsername: receiverUsername.toString(),
       sharedWeeklyXp: (json['shared_weekly_xp'] as num?)?.toInt() ?? 0,
       partnerXp: (json['partner_xp'] as num?)?.toInt() ?? 0,
       partnerStreak: (json['partner_streak'] as num?)?.toInt() ?? 0,
+      yourActivity: yourActJson is Map<String, dynamic>
+          ? PartnerActivityStats.fromJson(yourActJson)
+          : const PartnerActivityStats(),
+      partnerActivity: partnerActJson is Map<String, dynamic>
+          ? PartnerActivityStats.fromJson(partnerActJson)
+          : const PartnerActivityStats(),
       createdAt: json['created_at']?.toString(),
     );
   }
@@ -75,9 +155,15 @@ class PartnerInvitation {
   final String receiverId;
   final String status;
   final PartnerProfile partner;
+  final String senderName;
+  final String senderUsername;
+  final String receiverName;
+  final String receiverUsername;
   final int sharedWeeklyXp;
   final int partnerXp;
   final int partnerStreak;
+  final PartnerActivityStats yourActivity;
+  final PartnerActivityStats partnerActivity;
   final String? createdAt;
 }
 
@@ -123,4 +209,43 @@ class PartnerInteraction {
   final bool isRead;
   final String? createdAt;
   final PartnerProfile? sender;
+}
+
+class PartnerOverviewData {
+  const PartnerOverviewData({
+    this.incoming = const [],
+    this.active = const [],
+    this.interactions = const [],
+  });
+
+  factory PartnerOverviewData.fromJson(Map<String, dynamic> json) {
+    final rawIncoming = json['incoming'] ?? json['incomingInvites'];
+    final rawActive = json['active'] ?? json['activePartnerships'];
+    final rawInteractions = json['interactions'];
+
+    return PartnerOverviewData(
+      incoming: rawIncoming is List
+          ? rawIncoming
+              .whereType<Map<String, dynamic>>()
+              .map(PartnerInvitation.fromJson)
+              .toList()
+          : const [],
+      active: rawActive is List
+          ? rawActive
+              .whereType<Map<String, dynamic>>()
+              .map(PartnerInvitation.fromJson)
+              .toList()
+          : const [],
+      interactions: rawInteractions is List
+          ? rawInteractions
+              .whereType<Map<String, dynamic>>()
+              .map(PartnerInteraction.fromJson)
+              .toList()
+          : const [],
+    );
+  }
+
+  final List<PartnerInvitation> incoming;
+  final List<PartnerInvitation> active;
+  final List<PartnerInteraction> interactions;
 }

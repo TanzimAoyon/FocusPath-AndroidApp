@@ -8,7 +8,7 @@ class UserProfileState {
     this.handle = '',
     this.email = '',
     this.bio = '',
-    this.avatar = '👤',
+    this.avatar = 'compass',
   });
 
   factory UserProfileState.fromJson(Map<String, dynamic> json) {
@@ -17,7 +17,7 @@ class UserProfileState {
       handle: (json['handle'] ?? json['username'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
-      avatar: (json['avatar'] ?? '👤').toString(),
+      avatar: (json['avatar'] ?? 'compass').toString(),
     );
   }
 
@@ -52,6 +52,167 @@ class UserProfileState {
   }
 }
 
+class GoalLogEntry {
+  const GoalLogEntry({
+    required this.date,
+    required this.text,
+    this.progress = 0,
+  });
+
+  factory GoalLogEntry.fromJson(Map<String, dynamic> json) {
+    return GoalLogEntry(
+      date: (json['date'] ?? '').toString(),
+      text: (json['text'] ?? '').toString(),
+      progress: (json['progress'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  final String date;
+  final String text;
+  final double progress;
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'text': text,
+        'progress': progress.round(),
+      };
+}
+
+class RoadmapMilestoneItem {
+  const RoadmapMilestoneItem({
+    required this.title,
+    required this.description,
+    this.practiceCount,
+    this.target,
+  });
+
+  factory RoadmapMilestoneItem.fromJson(Map<String, dynamic> json) {
+    return RoadmapMilestoneItem(
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      practiceCount: (json['practiceCount'] as num?)?.toInt(),
+      target: json['target']?.toString(),
+    );
+  }
+
+  final String title;
+  final String description;
+  final int? practiceCount;
+  final String? target;
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'description': description,
+        if (practiceCount != null) 'practiceCount': practiceCount,
+        if (target != null) 'target': target,
+      };
+}
+
+class GoalRoadmapData {
+  const GoalRoadmapData({
+    this.shortMilestones = const [],
+    this.midMilestone,
+    this.longMilestone,
+    this.tasks = const [],
+    this.quote = '',
+  });
+
+  factory GoalRoadmapData.fromJson(Map<String, dynamic> json) {
+    final rawShorts = json['shortMilestones'];
+    final rawMid = json['midMilestone'];
+    final rawLong = json['longMilestone'];
+    final rawTasks = json['tasks'];
+
+    return GoalRoadmapData(
+      shortMilestones: rawShorts is List
+          ? rawShorts
+              .whereType<Map<String, dynamic>>()
+              .map(RoadmapMilestoneItem.fromJson)
+              .toList()
+          : const [],
+      midMilestone: rawMid is Map<String, dynamic>
+          ? RoadmapMilestoneItem.fromJson(rawMid)
+          : null,
+      longMilestone: rawLong is Map<String, dynamic>
+          ? RoadmapMilestoneItem.fromJson(rawLong)
+          : null,
+      tasks: rawTasks is List
+          ? rawTasks.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+          : const [],
+      quote: (json['quote'] ?? '').toString(),
+    );
+  }
+
+  final List<RoadmapMilestoneItem> shortMilestones;
+  final RoadmapMilestoneItem? midMilestone;
+  final RoadmapMilestoneItem? longMilestone;
+  final List<String> tasks;
+  final String quote;
+
+  bool get hasGeneratedContent =>
+      shortMilestones.any((m) => m.description.trim().isNotEmpty) &&
+      (midMilestone?.description.trim().isNotEmpty ?? false) &&
+      (longMilestone?.description.trim().isNotEmpty ?? false);
+
+  Map<String, dynamic> toJson() => {
+        'shortMilestones': shortMilestones.map((m) => m.toJson()).toList(),
+        if (midMilestone != null) 'midMilestone': midMilestone!.toJson(),
+        if (longMilestone != null) 'longMilestone': longMilestone!.toJson(),
+        'tasks': tasks,
+        'quote': quote,
+      };
+}
+
+class MilestoneActionSuggestion {
+  const MilestoneActionSuggestion({
+    required this.title,
+    required this.description,
+    required this.priority,
+    required this.duration,
+  });
+
+  final String title;
+  final String description;
+  final String priority;
+  final int duration;
+}
+
+class MilestoneSuggestionSet {
+  const MilestoneSuggestionSet({
+    required this.tasks,
+    required this.practices,
+  });
+
+  final List<MilestoneActionSuggestion> tasks;
+  final List<MilestoneActionSuggestion> practices;
+}
+
+class SharedPartnerInfo {
+  const SharedPartnerInfo({
+    required this.id,
+    required this.name,
+    required this.username,
+  });
+
+  factory SharedPartnerInfo.fromJson(Map<String, dynamic> json) {
+    return SharedPartnerInfo(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'Study partner').toString(),
+      username: (json['username'] ?? '').toString(),
+    );
+  }
+
+  final String id;
+  final String name;
+  final String username;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'username': username,
+      };
+}
+
 class GoalSummary {
   const GoalSummary({
     required this.id,
@@ -69,6 +230,18 @@ class GoalSummary {
     this.targetDate = '',
     this.nextStep = '',
     this.createdAt = '',
+    this.completedStages = const [0, 1],
+    this.log = const [],
+    this.roadmap,
+    this.goalXp = 0,
+    this.isShared = false,
+    this.partnershipId,
+    this.sharedWith,
+    this.sharedWeeklyXp = 0,
+    this.partnerXp = 0,
+    this.partnerStreak = 0,
+    this.roadmapNeedsGeneration = false,
+    this.roadmapGenerationFailed = false,
     this.extraFields = const {},
   });
 
@@ -89,28 +262,99 @@ class GoalSummary {
       'targetDate',
       'nextStep',
       'createdAt',
+      'completed',
+      'log',
+      'roadmap',
+      'goalXP',
+      'isShared',
+      'partnershipId',
+      'sharedWith',
+      'sharedWeeklyXP',
+      'partnerXP',
+      'partnerStreak',
+      'roadmapNeedsGeneration',
+      'roadmapGenerationFailed',
     };
     final extras = <String, dynamic>{
       for (final entry in json.entries)
         if (!knownKeys.contains(entry.key)) entry.key: entry.value,
     };
 
+    final rawCompleted = json['completed'];
+    final rawLog = json['log'];
+    final rawRoadmap = json['roadmap'];
+    final rawSharedWith = json['sharedWith'];
+
+    final roadmap = rawRoadmap is Map<String, dynamic>
+        ? GoalRoadmapData.fromJson(rawRoadmap)
+        : null;
+
+    final title = (json['title'] ?? '').toString();
+    final shortText = (roadmap?.shortMilestones.isNotEmpty == true &&
+            roadmap!.shortMilestones.first.description.isNotEmpty)
+        ? roadmap.shortMilestones.first.description
+        : (json['short'] ?? '').toString();
+    final midText = (roadmap?.midMilestone?.description.isNotEmpty == true)
+        ? roadmap!.midMilestone!.description
+        : (json['mid'] ?? '').toString();
+    final longText = (roadmap?.longMilestone?.description.isNotEmpty == true)
+        ? roadmap!.longMilestone!.description
+        : (json['long'] ?? '').toString();
+
+    final shortP =
+        ((json['shortProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
+    final midP =
+        ((json['midProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
+    final longP =
+        ((json['longProgress'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
+
+    final isShared =
+        json['isShared'] == true || json['category'] == 'Shared Goal';
+
     return GoalSummary(
       id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
+      title: title,
       why: (json['why'] ?? '').toString(),
       category: json['category']?.toString(),
-      shortMilestone: (json['short'] ?? '').toString(),
-      midMilestone: (json['mid'] ?? '').toString(),
-      longMilestone: (json['long'] ?? '').toString(),
-      shortProgress: (json['shortProgress'] as num?)?.toDouble() ?? 0,
-      midProgress: (json['midProgress'] as num?)?.toDouble() ?? 0,
-      longProgress: (json['longProgress'] as num?)?.toDouble() ?? 0,
-      progress: (json['progress'] as num?)?.toDouble() ?? 0,
+      shortMilestone: shortText.isNotEmpty
+          ? shortText
+          : 'Complete an initial focused practice session toward "$title" and record what you can do.',
+      midMilestone: midText.isNotEmpty
+          ? midText
+          : 'Practise "$title" consistently and apply the skill in increasingly independent tasks.',
+      longMilestone: longText.isNotEmpty
+          ? longText
+          : 'Reach the goal you set: "$title".',
+      shortProgress: shortP,
+      midProgress: midP,
+      longProgress: longP,
+      progress: longP,
       status: (json['status'] ?? 'active').toString(),
       targetDate: (json['targetDate'] ?? '').toString(),
       nextStep: (json['nextStep'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
+      completedStages: rawCompleted is List
+          ? rawCompleted.whereType<num>().map((e) => e.toInt()).toList()
+          : const [0, 1],
+      log: rawLog is List
+          ? rawLog
+              .whereType<Map<String, dynamic>>()
+              .map(GoalLogEntry.fromJson)
+              .toList()
+          : const [],
+      roadmap: roadmap,
+      goalXp: (json['goalXP'] as num?)?.toInt() ?? 0,
+      isShared: isShared,
+      partnershipId: json['partnershipId']?.toString(),
+      sharedWith: rawSharedWith is Map<String, dynamic>
+          ? SharedPartnerInfo.fromJson(rawSharedWith)
+          : null,
+      sharedWeeklyXp: (json['sharedWeeklyXP'] as num?)?.toInt() ?? 0,
+      partnerXp: (json['partnerXP'] as num?)?.toInt() ?? 0,
+      partnerStreak: (json['partnerStreak'] as num?)?.toInt() ?? 0,
+      roadmapNeedsGeneration: json['roadmapNeedsGeneration'] == true ||
+          !(roadmap?.hasGeneratedContent ?? false),
+      roadmapGenerationFailed: json['roadmapGenerationFailed'] == true,
       extraFields: extras,
     );
   }
@@ -130,16 +374,132 @@ class GoalSummary {
   final String targetDate;
   final String nextStep;
   final String createdAt;
+  final List<int> completedStages;
+  final List<GoalLogEntry> log;
+  final GoalRoadmapData? roadmap;
+  final int goalXp;
+  final bool isShared;
+  final String? partnershipId;
+  final SharedPartnerInfo? sharedWith;
+  final int sharedWeeklyXp;
+  final int partnerXp;
+  final int partnerStreak;
+  final bool roadmapNeedsGeneration;
+  final bool roadmapGenerationFailed;
   final Map<String, dynamic> extraFields;
 
-  bool get isSharedGoal => category == 'Shared Goal';
+  bool get isSharedGoal => isShared || category == 'Shared Goal';
+
+  bool get allMilestonesComplete =>
+      shortProgress >= 100 && midProgress >= 100 && longProgress >= 100;
 
   /// Sequential milestone unlock rules from FocusPath spec:
   /// - Short-term: always unlocked
   /// - Mid-term: unlocked when shortProgress >= 100
   /// - Long-term: unlocked when midProgress >= 40
-  bool get isMidUnlocked => status == 'done' || shortProgress >= 100;
-  bool get isLongUnlocked => status == 'done' || midProgress >= 40;
+  bool get isMidUnlocked =>
+      status == 'done' || completedStages.length >= 7 || shortProgress >= 100;
+  bool get isLongUnlocked =>
+      status == 'done' || completedStages.length >= 7 || midProgress >= 40;
+
+  double progressForTier(String tier) => switch (tier) {
+        'short' => shortProgress,
+        'mid' => midProgress,
+        'long' => longProgress,
+        _ => shortProgress,
+      };
+
+  String descriptionForTier(String tier) => switch (tier) {
+        'short' => shortMilestone,
+        'mid' => midMilestone,
+        'long' => longMilestone,
+        _ => shortMilestone,
+      };
+
+  String titleForTier(String tier) => switch (tier) {
+        'short' => 'Short-term milestone',
+        'mid' => 'Mid-term milestone',
+        'long' => 'Long-term milestone',
+        _ => 'Milestone',
+      };
+
+  bool isTierLocked(String tier) => switch (tier) {
+        'short' => false,
+        'mid' => !isMidUnlocked,
+        'long' => !isLongUnlocked,
+        _ => false,
+      };
+
+  String unlockMessageForTier(String tier) => switch (tier) {
+        'short' => 'Available now',
+        'mid' => 'Unlocks when short-term progress reaches 100%',
+        'long' => 'Unlocks when mid-term progress reaches 40%',
+        _ => '',
+      };
+
+  GoalSummary copyWith({
+    String? id,
+    String? title,
+    String? why,
+    String? category,
+    String? shortMilestone,
+    String? midMilestone,
+    String? longMilestone,
+    double? shortProgress,
+    double? midProgress,
+    double? longProgress,
+    double? progress,
+    String? status,
+    String? targetDate,
+    String? nextStep,
+    String? createdAt,
+    List<int>? completedStages,
+    List<GoalLogEntry>? log,
+    GoalRoadmapData? roadmap,
+    int? goalXp,
+    bool? isShared,
+    String? partnershipId,
+    SharedPartnerInfo? sharedWith,
+    int? sharedWeeklyXp,
+    int? partnerXp,
+    int? partnerStreak,
+    bool? roadmapNeedsGeneration,
+    bool? roadmapGenerationFailed,
+    Map<String, dynamic>? extraFields,
+  }) {
+    return GoalSummary(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      why: why ?? this.why,
+      category: category ?? this.category,
+      shortMilestone: shortMilestone ?? this.shortMilestone,
+      midMilestone: midMilestone ?? this.midMilestone,
+      longMilestone: longMilestone ?? this.longMilestone,
+      shortProgress: shortProgress ?? this.shortProgress,
+      midProgress: midProgress ?? this.midProgress,
+      longProgress: longProgress ?? this.longProgress,
+      progress: progress ?? this.progress,
+      status: status ?? this.status,
+      targetDate: targetDate ?? this.targetDate,
+      nextStep: nextStep ?? this.nextStep,
+      createdAt: createdAt ?? this.createdAt,
+      completedStages: completedStages ?? this.completedStages,
+      log: log ?? this.log,
+      roadmap: roadmap ?? this.roadmap,
+      goalXp: goalXp ?? this.goalXp,
+      isShared: isShared ?? this.isShared,
+      partnershipId: partnershipId ?? this.partnershipId,
+      sharedWith: sharedWith ?? this.sharedWith,
+      sharedWeeklyXp: sharedWeeklyXp ?? this.sharedWeeklyXp,
+      partnerXp: partnerXp ?? this.partnerXp,
+      partnerStreak: partnerStreak ?? this.partnerStreak,
+      roadmapNeedsGeneration:
+          roadmapNeedsGeneration ?? this.roadmapNeedsGeneration,
+      roadmapGenerationFailed:
+          roadmapGenerationFailed ?? this.roadmapGenerationFailed,
+      extraFields: extraFields ?? this.extraFields,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         ...extraFields,
@@ -158,6 +518,18 @@ class GoalSummary {
         'targetDate': targetDate,
         'nextStep': nextStep,
         'createdAt': createdAt,
+        'completed': completedStages,
+        'log': log.map((e) => e.toJson()).toList(),
+        if (roadmap != null) 'roadmap': roadmap!.toJson(),
+        'goalXP': goalXp,
+        if (isSharedGoal) 'isShared': true,
+        if (partnershipId != null) 'partnershipId': partnershipId,
+        if (sharedWith != null) 'sharedWith': sharedWith!.toJson(),
+        if (isSharedGoal) 'sharedWeeklyXP': sharedWeeklyXp,
+        if (isSharedGoal) 'partnerXP': partnerXp,
+        if (isSharedGoal) 'partnerStreak': partnerStreak,
+        'roadmapNeedsGeneration': roadmapNeedsGeneration,
+        'roadmapGenerationFailed': roadmapGenerationFailed,
       };
 }
 
@@ -166,10 +538,16 @@ class FocusPathAppState {
     required this.profile,
     this.xp = 0,
     this.streak = 0,
+    this.lastDone,
     this.focusSessions = 0,
+    this.pauseCount = 0,
     this.minutesTarget = 25,
     this.completedStages = const [],
     this.activeDays = const [],
+    this.stageNotes = const {},
+    this.stepChecks = const {},
+    this.focusByHour = const {},
+    this.pauseByHour = const {},
     this.goals = const [],
     this.activeGoalId,
     this.todos = const [],
@@ -190,23 +568,26 @@ class FocusPathAppState {
         name: name,
         email: email,
         handle: handle,
-        avatar: '👤',
+        avatar: 'compass',
       ),
       xp: 0,
       streak: 0,
+      lastDone: null,
       focusSessions: 0,
+      pauseCount: 0,
       minutesTarget: 25,
       completedStages: const [],
       activeDays: const [],
+      stageNotes: const {},
+      stepChecks: const {},
+      focusByHour: const {},
+      pauseByHour: const {},
       goals: const [],
       activeGoalId: null,
       todos: const [],
       practices: const [],
       history: const [],
       extraFields: const {
-        'lastDone': null,
-        'stageNotes': <String, dynamic>{},
-        'stepChecks': <String, dynamic>{},
         'stageStepNotes': <String, dynamic>{},
         'goalProgressLogs': <String, dynamic>{},
         'daily': <String, dynamic>{
@@ -234,9 +615,6 @@ class FocusPathAppState {
           'dnd': false,
           'ready': false,
         },
-        'pauseCount': 0,
-        'pauseByHour': <String, dynamic>{},
-        'focusByHour': <String, dynamic>{},
         'todoFilter': 'today',
         'practiceFilter': 'today',
         'lastRewardDate': null,
@@ -248,32 +626,49 @@ class FocusPathAppState {
   /// Strictly kept in device storage and never synced to `/api/state`.
   factory FocusPathAppState.guestDemo() {
     final now = DateTime.now();
-    String dateKey(DateTime dt) =>
-        '${dt.year.toString().padLeft(4, '0')}-'
-        '${dt.month.toString().padLeft(2, '0')}-'
-        '${dt.day.toString().padLeft(2, '0')}';
-
-    final today = dateKey(now);
-    final tomorrow = dateKey(now.add(const Duration(days: 1)));
+    final today = formatDateKey(now);
+    final tomorrow = formatDateKey(now.add(const Duration(days: 1)));
     final activeDays = List<String>.generate(
       6,
-      (index) => dateKey(now.subtract(Duration(days: index))),
+      (index) => formatDateKey(now.subtract(Duration(days: index))),
     );
+    final history = List<Map<String, dynamic>>.generate(5, (i) {
+      final date = formatDateKey(now.subtract(Duration(days: i)));
+      return {
+        'type': i.isOdd ? 'practice' : 'task',
+        'title': i.isOdd
+            ? 'Dart async & state practice'
+            : 'Finish FocusPath wireframe',
+        'date': date,
+        'time': '09:${(10 + i * 5).toString().padLeft(2, '0')}',
+        'xp': i.isOdd ? 10 : 15,
+        'minutes': [25, 40, 25, 50, 25][i],
+      };
+    });
 
     return FocusPathAppState(
       profile: const UserProfileState(
         name: 'Alex Morgan',
         handle: 'alexfocus',
         email: 'guest@focuspath.local',
-        bio: 'Exploring FocusPath in local Guest Mode.',
-        avatar: '🦊',
+        bio: 'Building consistent daily focus habits in local Guest Mode.',
+        avatar: 'compass',
       ),
       xp: 420,
       streak: 5,
+      lastDone: today,
       focusSessions: 7,
+      pauseCount: 2,
       minutesTarget: 25,
       completedStages: const [0, 1, 2],
       activeDays: activeDays,
+      stageNotes: const {
+        '0': 'I want to build real projects consistently.',
+        '1':
+            'Short: finish the prototype. Mid: complete guided mobile builds. Long: ship a polished portfolio.',
+      },
+      focusByHour: const {'9': 3, '10': 2, '14': 2, '20': 1},
+      pauseByHour: const {'14': 1, '20': 1},
       activeGoalId: 'demo-goal-1',
       goals: [
         GoalSummary(
@@ -293,7 +688,52 @@ class FocusPathAppState {
           status: 'active',
           targetDate: tomorrow,
           nextStep: 'Finish the dashboard wireframe',
+          completedStages: const [0, 1, 2],
           createdAt: today,
+          log: [
+            GoalLogEntry(
+              date: today,
+              text:
+                  'Reviewed the roadmap and scheduled a 25-minute coding session.',
+              progress: 18,
+            ),
+          ],
+          roadmap: const GoalRoadmapData(
+            quote:
+                'Small, well-practised steps make a developer’s confidence grow.',
+            shortMilestones: [
+              RoadmapMilestoneItem(
+                title: 'First working build',
+                description:
+                    'Finish and test the first FocusPath prototype this month',
+              ),
+              RoadmapMilestoneItem(
+                title: 'Core coding rhythm',
+                description:
+                    'Practise state and UI composition several times each week.',
+              ),
+              RoadmapMilestoneItem(
+                title: 'Independent build',
+                description:
+                    'Complete one small feature independently without copying step-by-step.',
+              ),
+            ],
+            midMilestone: RoadmapMilestoneItem(
+              title: 'Guided independence',
+              description:
+                  'Complete guided Flutter practice and ship an independent feature',
+            ),
+            longMilestone: RoadmapMilestoneItem(
+              title: 'Portfolio mastery',
+              description:
+                  'Build three portfolio-ready apps with clean architecture',
+            ),
+            tasks: [
+              'Finish the dashboard wireframe',
+              'Practice Riverpod state updates',
+              'Review API payload contracts',
+            ],
+          ),
         ),
         GoalSummary(
           id: 'demo-goal-2',
@@ -312,7 +752,41 @@ class FocusPathAppState {
           status: 'done',
           targetDate: tomorrow,
           nextStep: 'Review and maintain the routine',
+          completedStages: const [0, 1, 2, 3, 4, 5, 6],
           createdAt: today,
+          log: [
+            GoalLogEntry(
+              date: today,
+              text:
+                  'Completed every roadmap stage and reached the long-term guitar milestone.',
+              progress: 100,
+            ),
+          ],
+          roadmap: const GoalRoadmapData(
+            quote: 'Repetition turns unfamiliar chords into music.',
+            shortMilestones: [
+              RoadmapMilestoneItem(
+                title: 'Clean chord control',
+                description:
+                    'Build clean chord changes and play a short progression steadily',
+              ),
+            ],
+            midMilestone: RoadmapMilestoneItem(
+              title: 'Full songs',
+              description:
+                  'Play three complete songs and move smoothly between chords',
+            ),
+            longMilestone: RoadmapMilestoneItem(
+              title: 'Acoustic set',
+              description:
+                  'Perform a short acoustic set with steady timing and expression',
+            ),
+            tasks: [
+              'Practise chord changes',
+              'Record one song rehearsal',
+              'Review timing and expression',
+            ],
+          ),
         ),
       ],
       todos: [
@@ -352,10 +826,11 @@ class FocusPathAppState {
           'duration': 25,
           'priority': 'medium',
           'date': today,
+          'plan': 'Build one widget from scratch without referencing templates.',
           'done': false,
         },
       ],
-      history: const [],
+      history: history,
     );
   }
 
@@ -364,10 +839,16 @@ class FocusPathAppState {
       'profile',
       'xp',
       'streak',
+      'lastDone',
       'focusSessions',
+      'pauseCount',
       'minutes',
       'completed',
       'activeDays',
+      'stageNotes',
+      'stepChecks',
+      'focusByHour',
+      'pauseByHour',
       'goals',
       'activeGoalId',
       'todos',
@@ -378,6 +859,30 @@ class FocusPathAppState {
       for (final entry in json.entries)
         if (!knownKeys.contains(entry.key)) entry.key: entry.value,
     };
+
+    Map<String, String> parseStringMap(dynamic raw) {
+      if (raw is! Map) return const {};
+      return {
+        for (final entry in raw.entries)
+          entry.key.toString(): (entry.value ?? '').toString(),
+      };
+    }
+
+    Map<String, bool> parseBoolMap(dynamic raw) {
+      if (raw is! Map) return const {};
+      return {
+        for (final entry in raw.entries)
+          entry.key.toString(): entry.value == true,
+      };
+    }
+
+    Map<String, int> parseIntMap(dynamic raw) {
+      if (raw is! Map) return const {};
+      return {
+        for (final entry in raw.entries)
+          entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
+      };
+    }
 
     final profileMap = json['profile'];
     final rawGoals = json['goals'];
@@ -393,7 +898,9 @@ class FocusPathAppState {
           : const UserProfileState(),
       xp: (json['xp'] as num?)?.toInt() ?? 0,
       streak: (json['streak'] as num?)?.toInt() ?? 0,
+      lastDone: json['lastDone']?.toString(),
       focusSessions: (json['focusSessions'] as num?)?.toInt() ?? 0,
+      pauseCount: (json['pauseCount'] as num?)?.toInt() ?? 0,
       minutesTarget: int.tryParse('${json['minutes'] ?? 25}') ?? 25,
       completedStages: rawCompleted is List
           ? rawCompleted.whereType<num>().map((e) => e.toInt()).toList()
@@ -401,6 +908,10 @@ class FocusPathAppState {
       activeDays: rawActiveDays is List
           ? rawActiveDays.map((e) => e.toString()).toList()
           : const [],
+      stageNotes: parseStringMap(json['stageNotes']),
+      stepChecks: parseBoolMap(json['stepChecks']),
+      focusByHour: parseIntMap(json['focusByHour']),
+      pauseByHour: parseIntMap(json['pauseByHour']),
       goals: rawGoals is List
           ? rawGoals
               .whereType<Map<String, dynamic>>()
@@ -424,10 +935,16 @@ class FocusPathAppState {
   final UserProfileState profile;
   final int xp;
   final int streak;
+  final String? lastDone;
   final int focusSessions;
+  final int pauseCount;
   final int minutesTarget;
   final List<int> completedStages;
   final List<String> activeDays;
+  final Map<String, String> stageNotes;
+  final Map<String, bool> stepChecks;
+  final Map<String, int> focusByHour;
+  final Map<String, int> pauseByHour;
   final List<GoalSummary> goals;
   final String? activeGoalId;
   final List<Map<String, dynamic>> todos;
@@ -435,7 +952,24 @@ class FocusPathAppState {
   final List<Map<String, dynamic>> history;
   final Map<String, dynamic> extraFields;
 
+  static String formatDateKey(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-'
+      '${dt.month.toString().padLeft(2, '0')}-'
+      '${dt.day.toString().padLeft(2, '0')}';
+
+  static String todayKey() => formatDateKey(DateTime.now());
+
   int get openTodoCount => todos.where((item) => item['done'] != true).length;
+  int get completedTodoCount =>
+      todos.where((item) => item['done'] == true).length;
+  int get completedPracticeCount =>
+      practices.where((item) => item['done'] == true).length;
+  int get totalCompletedSessions => focusSessions + completedPracticeCount;
+
+  int get totalCompletedMinutes => history.fold<int>(
+        0,
+        (sum, entry) => sum + ((entry['minutes'] as num?)?.toInt() ?? 0),
+      );
 
   GoalSummary? get activeGoal {
     if (goals.isEmpty) return null;
@@ -445,15 +979,24 @@ class FocusPathAppState {
     return goals.first;
   }
 
+  List<int> get activeCompletedStages =>
+      activeGoal?.completedStages ?? completedStages;
+
   Map<String, dynamic> toJson() => {
         ...extraFields,
         'profile': profile.toJson(),
         'xp': xp,
         'streak': streak,
+        'lastDone': lastDone,
         'focusSessions': focusSessions,
+        'pauseCount': pauseCount,
         'minutes': '$minutesTarget',
         'completed': completedStages,
         'activeDays': activeDays,
+        'stageNotes': stageNotes,
+        'stepChecks': stepChecks,
+        'focusByHour': focusByHour,
+        'pauseByHour': pauseByHour,
         'goals': goals.map((g) => g.toJson()).toList(),
         'activeGoalId': activeGoalId,
         'todos': todos,
@@ -465,12 +1008,19 @@ class FocusPathAppState {
     UserProfileState? profile,
     int? xp,
     int? streak,
+    String? lastDone,
     int? focusSessions,
+    int? pauseCount,
     int? minutesTarget,
     List<int>? completedStages,
     List<String>? activeDays,
+    Map<String, String>? stageNotes,
+    Map<String, bool>? stepChecks,
+    Map<String, int>? focusByHour,
+    Map<String, int>? pauseByHour,
     List<GoalSummary>? goals,
     String? activeGoalId,
+    bool clearActiveGoalId = false,
     List<Map<String, dynamic>>? todos,
     List<Map<String, dynamic>>? practices,
     List<Map<String, dynamic>>? history,
@@ -480,12 +1030,19 @@ class FocusPathAppState {
       profile: profile ?? this.profile,
       xp: xp ?? this.xp,
       streak: streak ?? this.streak,
+      lastDone: lastDone ?? this.lastDone,
       focusSessions: focusSessions ?? this.focusSessions,
+      pauseCount: pauseCount ?? this.pauseCount,
       minutesTarget: minutesTarget ?? this.minutesTarget,
       completedStages: completedStages ?? this.completedStages,
       activeDays: activeDays ?? this.activeDays,
+      stageNotes: stageNotes ?? this.stageNotes,
+      stepChecks: stepChecks ?? this.stepChecks,
+      focusByHour: focusByHour ?? this.focusByHour,
+      pauseByHour: pauseByHour ?? this.pauseByHour,
       goals: goals ?? this.goals,
-      activeGoalId: activeGoalId ?? this.activeGoalId,
+      activeGoalId:
+          clearActiveGoalId ? null : (activeGoalId ?? this.activeGoalId),
       todos: todos ?? this.todos,
       practices: practices ?? this.practices,
       history: history ?? this.history,

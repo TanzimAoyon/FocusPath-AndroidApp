@@ -88,10 +88,10 @@ class FocusPathTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: baseColorScheme,
-      scaffoldBackgroundColor: FocusPathColors.softSageBackground,
+      scaffoldBackgroundColor: FocusPathColors.creamBackground,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
-        backgroundColor: FocusPathColors.softSageBackground,
+        backgroundColor: FocusPathColors.creamBackground,
         foregroundColor: FocusPathColors.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
