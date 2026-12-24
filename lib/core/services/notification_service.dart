@@ -138,10 +138,13 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    bool preferAlarmClock = false,
   }) async {
     final preferExact = await _canUseExactAlarms();
     final primaryMode = preferExact
-        ? AndroidScheduleMode.exactAllowWhileIdle
+        ? (preferAlarmClock
+            ? AndroidScheduleMode.alarmClock
+            : AndroidScheduleMode.exactAllowWhileIdle)
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
     try {
@@ -160,6 +163,23 @@ class NotificationService {
       );
     } on PlatformException catch (error) {
       if (preferExact) {
+        if (preferAlarmClock) {
+          try {
+            await _plugin.zonedSchedule(
+              id: id,
+              title: title,
+              body: body,
+              scheduledDate: scheduledDate,
+              notificationDetails: details,
+              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+              payload: payload,
+            );
+            return const NotificationScheduleResult(
+              scheduled: true,
+              usedExactAlarm: true,
+            );
+          } catch (_) {}
+        }
         try {
           await _plugin.zonedSchedule(
             id: id,
@@ -183,6 +203,30 @@ class NotificationService {
     } catch (error) {
       debugPrint('Notification scheduling failed: $error');
       return const NotificationScheduleResult(scheduled: false);
+    }
+  }
+
+  /// Opens Android's Battery Optimization settings (helpful on Xiaomi MIUI/HyperOS
+  /// and aggressive OEM battery savers) with graceful fallback to App Info.
+  Future<bool> openBatterySettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _deviceInfoChannel
+              .invokeMethod<bool>('openBatterySettings') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens FocusPath's Android App Info screen for notification, autostart, and battery toggles.
+  Future<bool> openAppSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _deviceInfoChannel.invokeMethod<bool>('openAppSettings') ??
+          false;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -217,6 +261,8 @@ class NotificationService {
         importance: Importance.max,
         priority: Priority.high,
         category: AndroidNotificationCategory.alarm,
+        visibility: NotificationVisibility.public,
+        fullScreenIntent: true,
         playSound: true,
         sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
         audioAttributesUsage: AudioAttributesUsage.alarm,
@@ -230,6 +276,7 @@ class NotificationService {
       title: 'Focus session complete!',
       body: 'Nice work staying focused on "$taskTitle".',
       payload: 'focus_timer_complete',
+      preferAlarmClock: true,
     );
   }
 

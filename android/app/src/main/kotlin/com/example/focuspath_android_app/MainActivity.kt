@@ -2,7 +2,10 @@ package com.example.focuspath_android_app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -65,9 +68,45 @@ class MainActivity : FlutterActivity() {
                         result.success(TimeZone.getDefault().id)
                     }
 
+                    "openBatterySettings" -> {
+                        result.success(launchBatterySettings())
+                    }
+
+                    "openAppSettings" -> {
+                        result.success(launchAppDetailsSettings())
+                    }
+
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun launchBatterySettings(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Fall back to FocusPath App Info screen below.
+            }
+        }
+        return launchAppDetailsSettings()
+    }
+
+    private fun launchAppDetailsSettings(): Boolean {
+        return try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isCurrentlyInLockTaskMode(): Boolean {

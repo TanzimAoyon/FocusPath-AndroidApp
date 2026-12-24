@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
@@ -7,7 +10,8 @@ import 'api_exception.dart';
 /// Centralized Dio HTTP client targeting FocusPath's production Vercel backend.
 ///
 /// Automatically attaches `Authorization: Bearer <access_token>` to protected
-/// requests and refreshes expired sessions via `POST /api/auth/refresh`.
+/// requests, refreshes expired sessions via `POST /api/auth/refresh`, and
+/// translates all network/offline/timeout failures into user-friendly copy.
 class ApiClient {
   ApiClient({
     required this.tokenStorage,
@@ -17,6 +21,7 @@ class ApiClient {
               BaseOptions(
                 baseUrl: AppConfig.apiBaseUrl,
                 connectTimeout: const Duration(seconds: 15),
+                sendTimeout: const Duration(seconds: 15),
                 receiveTimeout: const Duration(seconds: 30),
                 headers: const {
                   'Content-Type': 'application/json',
@@ -32,6 +37,13 @@ class ApiClient {
     );
   }
 
+  static const String offlineMessage =
+      'You appear to be offline. Check your internet connection and try again.';
+  static const String timeoutMessage =
+      'FocusPath took too long to respond. Check your connection and try again.';
+  static const String serverFallbackMessage =
+      'Could not reach FocusPath right now. Please try again in a moment.';
+
   final SecureTokenStorage tokenStorage;
   final Dio _dio;
 
@@ -41,6 +53,30 @@ class ApiClient {
     AppConfig.authSignup,
     AppConfig.authRefresh,
   };
+
+  static final RegExp _rawTechnicalPattern = RegExp(
+    r'SocketException|ClientException|HandshakeException|DioException|HttpException|TimeoutException|TlsException|OSError|Failed host lookup|Network is unreachable|Connection refused|Connection reset|Connection closed|Software caused connection abort|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|XMLHttpRequest',
+    caseSensitive: false,
+  );
+
+  /// Sanitizes any error string so raw platform/socket technical exceptions never
+  /// leak to user-facing SnackBars, banners, or dialogs.
+  static String sanitizeMessage(String? raw, {int? statusCode}) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty) {
+      return statusCode != null && statusCode >= 500
+          ? serverFallbackMessage
+          : offlineMessage;
+    }
+    if (_rawTechnicalPattern.hasMatch(trimmed)) {
+      if (trimmed.toLowerCase().contains('timeout') ||
+          trimmed.toLowerCase().contains('etimedout')) {
+        return timeoutMessage;
+      }
+      return offlineMessage;
+    }
+    return trimmed;
+  }
 
   Future<void> _onRequest(
     RequestOptions options,
@@ -91,6 +127,7 @@ class ApiClient {
         BaseOptions(
           baseUrl: AppConfig.apiBaseUrl,
           connectTimeout: const Duration(seconds: 15),
+          sendTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 15),
           headers: const {'Content-Type': 'application/json'},
         ),
@@ -123,47 +160,43 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
   }) async {
-    try {
-      final response = await _dio.get<dynamic>(
-        path,
-        queryParameters: queryParameters,
-      );
-      return response.data;
-    } on DioException catch (error) {
-      throw _mapDioError(error);
-    }
+    return _guardRequest(
+      () => _dio.get<dynamic>(path, queryParameters: queryParameters),
+    );
   }
 
   Future<dynamic> post(
     String path, {
     Object? data,
   }) async {
-    try {
-      final response = await _dio.post<dynamic>(path, data: data);
-      return response.data;
-    } on DioException catch (error) {
-      throw _mapDioError(error);
-    }
+    return _guardRequest(() => _dio.post<dynamic>(path, data: data));
   }
 
   Future<dynamic> put(
     String path, {
     Object? data,
   }) async {
-    try {
-      final response = await _dio.put<dynamic>(path, data: data);
-      return response.data;
-    } on DioException catch (error) {
-      throw _mapDioError(error);
-    }
+    return _guardRequest(() => _dio.put<dynamic>(path, data: data));
   }
 
   Future<dynamic> delete(String path) async {
+    return _guardRequest(() => _dio.delete<dynamic>(path));
+  }
+
+  Future<dynamic> _guardRequest(
+    Future<Response<dynamic>> Function() run,
+  ) async {
     try {
-      final response = await _dio.delete<dynamic>(path);
+      final response = await run();
       return response.data;
     } on DioException catch (error) {
       throw _mapDioError(error);
+    } on SocketException {
+      throw const ApiException(offlineMessage);
+    } on TimeoutException {
+      throw const ApiException(timeoutMessage);
+    } on FormatException {
+      throw const ApiException(serverFallbackMessage);
     }
   }
 
@@ -171,27 +204,45 @@ class ApiClient {
     final statusCode = error.response?.statusCode;
     final body = error.response?.data;
 
-    if (body is Map<String, dynamic>) {
-      final message = body['error']?.toString() ??
-          body['message']?.toString() ??
-          'Request failed (${statusCode ?? 'network error'}).';
-      return ApiException(
-        message,
-        statusCode: statusCode,
-        details: body['details']?.toString(),
-      );
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return ApiException(timeoutMessage, statusCode: statusCode);
     }
 
-    if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.connectionError) {
-      return const ApiException(
-        'Cannot reach FocusPath server. Check your internet connection and try again.',
+    if (error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.badCertificate ||
+        error.error is SocketException ||
+        error.error is HandshakeException ||
+        error.error is HttpException) {
+      return ApiException(offlineMessage, statusCode: statusCode);
+    }
+
+    if (error.error is TimeoutException) {
+      return ApiException(timeoutMessage, statusCode: statusCode);
+    }
+
+    if (error.type == DioExceptionType.cancel) {
+      return const ApiException('Request was cancelled. Please try again.');
+    }
+
+    if (body is Map<String, dynamic>) {
+      final rawMsg = body['error']?.toString() ?? body['message']?.toString();
+      final rawDetails = body['details']?.toString();
+      final sanitizedDetails = (rawDetails != null &&
+              rawDetails.trim().isNotEmpty &&
+              !_rawTechnicalPattern.hasMatch(rawDetails))
+          ? rawDetails.trim()
+          : null;
+      return ApiException(
+        sanitizeMessage(rawMsg, statusCode: statusCode),
+        statusCode: statusCode,
+        details: sanitizedDetails,
       );
     }
 
     return ApiException(
-      error.message ?? 'Unexpected network error.',
+      sanitizeMessage(error.message, statusCode: statusCode),
       statusCode: statusCode,
     );
   }

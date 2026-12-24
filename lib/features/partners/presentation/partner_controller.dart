@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../state/domain/partner_models.dart';
@@ -129,7 +130,10 @@ class PartnerController extends Notifier<PartnerHubState> {
     } on ApiException catch (error) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: error.message,
+        errorMessage: ApiClient.sanitizeMessage(
+          error.message,
+          statusCode: error.statusCode,
+        ),
       );
     } catch (_) {
       state = state.copyWith(
@@ -161,7 +165,10 @@ class PartnerController extends Notifier<PartnerHubState> {
       await loadOverview();
       return null;
     } on ApiException catch (error) {
-      return error.message;
+      return ApiClient.sanitizeMessage(
+        error.message,
+        statusCode: error.statusCode,
+      );
     } catch (_) {
       return 'Could not send invitation right now.';
     }
@@ -184,7 +191,10 @@ class PartnerController extends Notifier<PartnerHubState> {
       await loadOverview();
       return null;
     } on ApiException catch (error) {
-      return error.message;
+      return ApiClient.sanitizeMessage(
+        error.message,
+        statusCode: error.statusCode,
+      );
     } catch (_) {
       return 'Could not respond to that invitation.';
     }
@@ -199,7 +209,10 @@ class PartnerController extends Notifier<PartnerHubState> {
       await loadOverview();
       return null;
     } on ApiException catch (error) {
-      return error.message;
+      return ApiClient.sanitizeMessage(
+        error.message,
+        statusCode: error.statusCode,
+      );
     } catch (_) {
       return 'Could not send partner support right now.';
     }

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/focuspath_colors.dart';
 import '../../../../core/widgets/focuspath_components.dart';
@@ -67,10 +68,17 @@ class _MilestoneActionSheetState extends ConsumerState<MilestoneActionSheet> {
       });
     } on ApiException catch (error) {
       if (!mounted) return;
+      final cleanMsg = ApiClient.sanitizeMessage(
+        error.message,
+        statusCode: error.statusCode,
+      );
+      final cleanDetails = error.details != null && error.details!.isNotEmpty
+          ? ApiClient.sanitizeMessage(error.details)
+          : null;
       setState(() {
-        _error = error.details?.isNotEmpty == true
-            ? '${error.message} ${error.details}'
-            : error.message;
+        _error = (cleanDetails != null && cleanDetails != cleanMsg)
+            ? '$cleanMsg $cleanDetails'
+            : cleanMsg;
         _loading = false;
       });
     } catch (_) {

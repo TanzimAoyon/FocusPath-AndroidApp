@@ -254,12 +254,15 @@ class AuthController extends Notifier<AuthSessionState> {
     } on ApiException catch (error) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage: error.message,
+        errorMessage: ApiClient.sanitizeMessage(
+          error.message,
+          statusCode: error.statusCode,
+        ),
       );
     } catch (_) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage: 'Could not sign in right now. Please try again.',
+        errorMessage: ApiClient.offlineMessage,
       );
     }
   }
@@ -295,14 +298,16 @@ class AuthController extends Notifier<AuthSessionState> {
     } on ApiException catch (error) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage: error.message,
+        errorMessage: ApiClient.sanitizeMessage(
+          error.message,
+          statusCode: error.statusCode,
+        ),
       );
       return false;
     } catch (_) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage:
-            'Could not create your account right now. Please try again.',
+        errorMessage: ApiClient.offlineMessage,
       );
       return false;
     }
@@ -355,13 +360,19 @@ class AuthController extends Notifier<AuthSessionState> {
       );
       unawaited(syncHomeWidgets());
     } on ApiException catch (error) {
+      final clean = ApiClient.sanitizeMessage(
+        error.message,
+        statusCode: error.statusCode,
+      );
       state = state.copyWith(
         isSyncingState: false,
-        infoMessage:
-            'Showing cached data (${error.message}). Pull to retry sync.',
+        infoMessage: 'Offline cache active ($clean)',
       );
     } catch (_) {
-      state = state.copyWith(isSyncingState: false);
+      state = state.copyWith(
+        isSyncingState: false,
+        infoMessage: 'Offline cache active. Pull to retry sync when online.',
+      );
     }
   }
 
@@ -374,8 +385,8 @@ class AuthController extends Notifier<AuthSessionState> {
       try {
         await _syncQueue;
         await _authRepository.logout();
-      } on ApiException catch (error) {
-        signOutNote = 'Signed out on this device (${error.message}).';
+      } on ApiException {
+        signOutNote = 'Signed out on this device (offline).';
       } catch (_) {
         signOutNote = 'Signed out on this device.';
       }

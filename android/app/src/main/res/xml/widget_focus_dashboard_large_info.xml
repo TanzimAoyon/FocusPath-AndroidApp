@@ -6,6 +6,7 @@
     android:minHeight="180dp"
     android:minResizeWidth="250dp"
     android:minResizeHeight="180dp"
+    android:previewImage="@drawable/widget_preview_large"
     android:previewLayout="@layout/widget_focus_dashboard_large"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"

@@ -291,6 +291,87 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          FocusPathCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.battery_saver_outlined,
+                      size: 20,
+                      color: fp.accentGreen,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Notifications not ringing?',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'On Xiaomi (MIUI/HyperOS), Samsung, or aggressive Android battery savers, set FocusPath battery usage to "Unrestricted" or "No restrictions" so scheduled Focus Shield alarms and task reminders fire reliably while the screen is off.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: fp.mutedInk,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FocusPathButton(
+                      label: 'Battery settings',
+                      icon: Icons.battery_charging_full_rounded,
+                      variant: FocusPathButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () async {
+                        final opened = await ref
+                            .read(notificationServiceProvider)
+                            .openBatterySettings();
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Open Android Settings → Apps → FocusPath → Battery to allow unrestricted reminders.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    FocusPathButton(
+                      label: 'App info',
+                      icon: Icons.settings_outlined,
+                      variant: FocusPathButtonVariant.ghost,
+                      compact: true,
+                      onPressed: () async {
+                        final opened = await ref
+                            .read(notificationServiceProvider)
+                            .openAppSettings();
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Open Android Settings → Apps → FocusPath to check Notifications & Autostart.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
