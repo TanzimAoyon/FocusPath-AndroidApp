@@ -14,6 +14,7 @@ import '../../../core/services/notification_service.dart';
 import '../../../core/services/secure_token_storage.dart';
 import '../../../core/widgets/custom_avatar_model.dart';
 import '../../../core/widgets/focuspath_avatar.dart';
+import '../../coaching/domain/focus_coaching_engine.dart';
 import '../../goals/data/ai_repository.dart';
 import '../../partners/data/partner_repository.dart';
 import '../../roadmap/domain/roadmap_stage.dart';
@@ -643,17 +644,98 @@ class AuthController extends Notifier<AuthSessionState> {
   Future<void> saveStageNote(int stageIndex, String note) async {
     final updatedNotes = Map<String, String>.from(state.appState.stageNotes)
       ..['$stageIndex'] = note;
+    if (stageIndex == 3) {
+      final updatedExtras =
+          Map<String, dynamic>.from(state.appState.extraFields)
+            ..['stage4Reflection'] = note.trim();
+      await _persistState(
+        state.appState.copyWith(
+          stageNotes: updatedNotes,
+          extraFields: updatedExtras,
+        ),
+      );
+      return;
+    }
     await _persistState(state.appState.copyWith(stageNotes: updatedNotes));
   }
 
-  Future<void> toggleStageStepCheck(
-    int stageIndex,
-    int stepIndex,
-    bool checked,
-  ) async {
-    final updatedChecks = Map<String, bool>.from(state.appState.stepChecks)
-      ..['$stageIndex-$stepIndex'] = checked;
-    await _persistState(state.appState.copyWith(stepChecks: updatedChecks));
+  /// Persists the unlocked Stage 4 reflection so Stage 5 ("Protect your energy")
+  /// and Weekend Review AI coaching adapt directly to how the user felt & worked.
+  Future<void> saveStage4Reflection(String reflection) async {
+    final cleaned = reflection.trim();
+    final updatedNotes = Map<String, String>.from(state.appState.stageNotes)
+      ..['3'] = cleaned;
+    final updatedExtras = Map<String, dynamic>.from(state.appState.extraFields)
+      ..['stage4Reflection'] = cleaned;
+    await _persistState(
+      state.appState.copyWith(
+        stageNotes: updatedNotes,
+        extraFields: updatedExtras,
+      ),
+    );
+  }
+
+  /// Persists the user's preferred recharge / refocus activity for Focus Shield
+  /// pause, 5-min break, 25-min break, and abandon coaching suggestions.
+  Future<void> saveRefreshActivity(String activity) async {
+    final cleaned = activity.trim();
+    final updatedExtras = Map<String, dynamic>.from(state.appState.extraFields);
+    if (cleaned.isEmpty) {
+      updatedExtras.remove('refreshActivity');
+    } else {
+      updatedExtras['refreshActivity'] = cleaned;
+    }
+    await _persistState(state.appState.copyWith(extraFields: updatedExtras));
+  }
+
+  /// Generates and caches a personalized AI break rule based on `stage4Reflection`,
+  /// focus/abandonment history, Peak Focus window, and `refreshActivity`.
+  Future<String> generateAndSaveAiBreakRule() async {
+    final allowNetwork =
+        !state.isGuest && (state.account?.isAuthenticated ?? false);
+    final rule = await _aiRepository.generateBreakRule(
+      appState: state.appState,
+      allowNetwork: allowNetwork,
+    );
+    final updatedExtras = Map<String, dynamic>.from(state.appState.extraFields)
+      ..['aiBreakRule'] = rule
+      ..['aiBreakRuleGeneratedAt'] = FocusPathAppState.todayKey();
+    await _persistState(state.appState.copyWith(extraFields: updatedExtras));
+    return rule;
+  }
+
+  /// Evaluates and caches the automated Weekend Review (refreshes automatically
+  /// on Saturday/Sunday or when explicitly requested on weekend).
+  Future<WeekendReviewReport> refreshWeekendReview({
+    DateTime? now,
+    bool forceRefresh = false,
+  }) async {
+    final current = now ?? DateTime.now();
+    final baseReport = FocusCoachingEngine.evaluateWeekendReview(
+      state.appState,
+      now: current,
+    );
+    if (!baseReport.isWeekendNow && !forceRefresh) {
+      return baseReport;
+    }
+
+    final allowNetwork =
+        !state.isGuest && (state.account?.isAuthenticated ?? false);
+    final aiAdjustments = await _aiRepository.generateWeekendGoalAdjustments(
+      appState: state.appState,
+      stats: baseReport.stats,
+      allowNetwork: allowNetwork,
+    );
+    final enriched = FocusCoachingEngine.evaluateWeekendReview(
+      state.appState,
+      now: current,
+      aiAdjustmentsOverride: aiAdjustments,
+    );
+
+    final updatedExtras = Map<String, dynamic>.from(state.appState.extraFields)
+      ..['weekendReviewSnapshot'] = enriched.toSnapshotJson();
+    await _persistState(state.appState.copyWith(extraFields: updatedExtras));
+    return enriched;
   }
 
   Future<RoadmapStage?> completeRoadmapStage(int stageIndex) async {

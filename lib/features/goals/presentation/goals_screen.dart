@@ -295,7 +295,9 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                         if (!context.mounted) return;
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const RoadmapScreen(),
+                            builder: (_) => RoadmapScreen(
+                            onNavigateToTab: widget.onNavigateToTab,
+                          ),
                           ),
                         );
                       },

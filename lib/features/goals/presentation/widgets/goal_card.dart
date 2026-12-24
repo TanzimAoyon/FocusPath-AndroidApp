@@ -296,8 +296,33 @@ class _GoalCardState extends ConsumerState<GoalCard> {
             ),
           ],
           const SizedBox(height: 14),
+          Row(
+            children: [
+              Icon(
+                Icons.flag_circle_outlined,
+                size: 16,
+                color: context.fp.accentGreen,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '3 MILESTONES · TAP AN UNLOCKED TILE FOR AI ACTIONS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    letterSpacing: 0.7,
+                    fontWeight: FontWeight.w900,
+                    color: context.fp.accentGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           _MilestoneTile(
             tier: 'short',
+            stepNumber: 1,
             icon: Icons.eco_outlined,
             title: 'Short-term milestone',
             helper: 'Progress through focused tasks and practice sessions.',
@@ -309,6 +334,7 @@ class _GoalCardState extends ConsumerState<GoalCard> {
           const SizedBox(height: 10),
           _MilestoneTile(
             tier: 'mid',
+            stepNumber: 2,
             icon: Icons.forest_outlined,
             title: 'Mid-term milestone',
             helper: goal.isMidUnlocked
@@ -322,6 +348,7 @@ class _GoalCardState extends ConsumerState<GoalCard> {
           const SizedBox(height: 10),
           _MilestoneTile(
             tier: 'long',
+            stepNumber: 3,
             icon: Icons.emoji_events_outlined,
             title: 'Long-term milestone',
             helper: goal.isLongUnlocked
@@ -577,6 +604,7 @@ class _GoalCardState extends ConsumerState<GoalCard> {
 class _MilestoneTile extends StatelessWidget {
   const _MilestoneTile({
     required this.tier,
+    required this.stepNumber,
     required this.icon,
     required this.title,
     required this.helper,
@@ -587,6 +615,7 @@ class _MilestoneTile extends StatelessWidget {
   });
 
   final String tier;
+  final int stepNumber;
   final IconData icon;
   final String title;
   final String helper;
@@ -598,131 +627,257 @@ class _MilestoneTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
+    final isDark = fp.isDark;
+    final completed = !locked && progress >= 100;
+    final active = !locked && !completed;
+
+    final Color surfaceColor = completed
+        ? (isDark ? const Color(0xFF1F3326) : const Color(0xFFFFFBF0))
+        : active
+            ? (isDark ? const Color(0xFF182C22) : const Color(0xFFF6FBF6))
+            : fp.subtleSurface;
+
+    final Color borderColor = completed
+        ? FocusPathColors.highlightAmber
+        : active
+            ? FocusPathColors.freshLeafGreen
+            : fp.border;
+
+    final Color iconBg = completed
+        ? FocusPathColors.streakBackground
+        : active
+            ? (isDark ? const Color(0xFF214A34) : FocusPathColors.paleSage)
+            : fp.subtleSurface;
+
+    final Color iconFg = completed
+        ? FocusPathColors.streakForeground
+        : active
+            ? fp.accentGreen
+            : fp.mutedInk;
+
     return Opacity(
-      opacity: locked ? 0.68 : 1.0,
-      child: Material(
-        color: FocusPathColors.horizonSurface,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: FocusPathColors.borderLine),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: locked
-                          ? FocusPathColors.mutedInk
-                          : FocusPathColors.webDeepGreen,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
+      opacity: locked ? 0.72 : 1.0,
+      child: Container(
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: borderColor,
+            width: locked ? 1.1 : 1.7,
+          ),
+          boxShadow: locked
+              ? const []
+              : [
+                  BoxShadow(
+                    color: (completed
+                            ? FocusPathColors.highlightAmber
+                            : FocusPathColors.primaryGreen)
+                        .withValues(alpha: isDark ? 0.16 : 0.10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: iconBg,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: completed
+                                ? FocusPathColors.streakBorder
+                                : borderColor.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          completed
+                              ? Icons.verified_rounded
+                              : locked
+                                  ? Icons.lock_outline_rounded
+                                  : icon,
+                          size: 18,
+                          color: iconFg,
                         ),
                       ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (locked) ...[
-                          const Icon(
-                            Icons.lock_outline_rounded,
-                            size: 13,
-                            color: FocusPathColors.mutedInk,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Locked',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10.5,
-                              color: FocusPathColors.mutedInk,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'MILESTONE $stepNumber OF 3',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 9.5,
+                                letterSpacing: 0.8,
+                                fontWeight: FontWeight.w900,
+                                color: completed
+                                    ? FocusPathColors.streakForeground
+                                    : active
+                                        ? fp.accentGreen
+                                        : fp.mutedInk,
+                              ),
                             ),
-                          ),
-                        ] else ...[
-                          Text(
-                            'AI Actions',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10.5,
-                              color: FocusPathColors.webDeepGreen,
+                            Text(
+                              title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: fp.ink,
+                              ),
                             ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: completed
+                              ? FocusPathColors.streakBackground
+                              : active
+                                  ? FocusPathColors.primaryGreen
+                                  : fp.subtleSurface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: completed
+                                ? FocusPathColors.streakBorder
+                                : active
+                                    ? FocusPathColors.primaryGreen
+                                    : fp.border,
                           ),
-                          const SizedBox(width: 2),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 13,
-                            color: FocusPathColors.webDeepGreen,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  helper,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 11.5,
-                    color: FocusPathColors.subtleMuted,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (locked) ...[
+                              Icon(
+                                Icons.lock_outline_rounded,
+                                size: 12,
+                                color: fp.mutedInk,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Locked',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: fp.mutedInk,
+                                ),
+                              ),
+                            ] else if (completed) ...[
+                              const Icon(
+                                Icons.emoji_events_rounded,
+                                size: 12,
+                                color: FocusPathColors.streakForeground,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Completed',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: FocusPathColors.streakForeground,
+                                ),
+                              ),
+                            ] else ...[
+                              Text(
+                                'AI Actions',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 12,
+                                color: Colors.white,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: FocusPathColors.readonlySurface,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: FocusPathColors.milestoneBorder),
-                  ),
-                  child: Text(
-                    description,
+                  const SizedBox(height: 6),
+                  Text(
+                    helper,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: FocusPathColors.ink,
-                      height: 1.45,
-                      fontSize: 12.5,
+                      fontSize: 11.5,
+                      color: fp.mutedInk,
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FocusPathProgressBar(
-                        value: progress / 100,
-                        height: 8,
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark ? fp.card : Colors.white.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: fp.border),
+                    ),
+                    child: Text(
+                      description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: fp.ink,
+                        height: 1.45,
+                        fontSize: 12.5,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 36,
-                      child: Text(
-                        '${progress.round()}%',
-                        textAlign: TextAlign.right,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: FocusPathColors.ink,
-                          fontWeight: FontWeight.w800,
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FocusPathProgressBar(
+                          value: progress / 100,
+                          height: 9,
+                          fillColor: completed
+                              ? FocusPathColors.highlightAmber
+                              : FocusPathColors.freshLeafGreen,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 40,
+                        child: Text(
+                          '${progress.round()}%',
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: completed
+                                ? FocusPathColors.streakForeground
+                                : fp.ink,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -11,6 +11,7 @@ import '../../../core/theme/focuspath_theme.dart';
 import '../../../core/widgets/focus_celebration_sheet.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../coaching/domain/focus_coaching_engine.dart';
 import '../../roadmap/domain/roadmap_stage.dart';
 
 /// Full-screen distraction-free Focus Shield countdown route (`#1E3524` dark canvas)
@@ -59,6 +60,8 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   double _ambientVolume = 0.65;
   bool _isPaused = false;
   bool _isBreakMode = false;
+  int _activeBreakMinutes = 5;
+  RefocusContext? _activeRefocusContext;
   bool _interrupted = false;
   bool _strictLockRequested = false;
   bool _strictLockActive = false;
@@ -282,6 +285,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     if (_isPaused) {
       setState(() {
         _isPaused = false;
+        _activeRefocusContext = null;
         _targetEndTime = _now().add(Duration(seconds: _remainingSeconds));
       });
       if (_selectedSound != AmbientSoundCatalog.silenceId) {
@@ -293,6 +297,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
       _timer?.cancel();
       setState(() {
         _isPaused = true;
+        _activeRefocusContext = RefocusContext.pause;
         _targetEndTime = null;
         _interrupted = true;
       });
@@ -302,7 +307,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     }
   }
 
-  Future<void> _startBreak() async {
+  Future<void> _startBreak(int minutes) async {
     if (_isBreakMode || _finishing) return;
     _timer?.cancel();
     unawaited(_ambientAudio.pause(fade: true));
@@ -310,26 +315,34 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     setState(() {
       _savedFocusRemainingSeconds = _remainingSeconds;
       _isBreakMode = true;
+      _activeBreakMinutes = minutes;
+      _activeRefocusContext = minutes >= 25
+          ? RefocusContext.longBreak25m
+          : RefocusContext.shortBreak5m;
       _isPaused = false;
       _interrupted = true;
-      _remainingSeconds = 5 * 60;
-      _targetEndTime = _now().add(const Duration(minutes: 5));
+      _remainingSeconds = minutes * 60;
+      _targetEndTime = _now().add(Duration(minutes: minutes));
     });
     _startTicker();
   }
 
   void _finishBreak() {
     if (!mounted) return;
+    _timer?.cancel();
     setState(() {
       _isBreakMode = false;
       _isPaused = true;
+      _activeRefocusContext = RefocusContext.pause;
       _targetEndTime = null;
       _remainingSeconds = _savedFocusRemainingSeconds ?? _initialSeconds;
       _savedFocusRemainingSeconds = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Break complete — resume your focus block when ready.'),
+      SnackBar(
+        content: Text(
+          '$_activeBreakMinutes-min break complete — resume your focus block when ready.',
+        ),
       ),
     );
   }
@@ -365,6 +378,12 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   Future<void> _confirmAbandonSession() async {
     if (_finishing || _abandonDialogOpen) return;
     _abandonDialogOpen = true;
+    final refreshActivity =
+        ref.read(authControllerProvider).appState.refreshActivity;
+    final abandonCoachLine = FocusCoachingEngine.buildRefocusMessage(
+      context: RefocusContext.abandon,
+      refreshActivity: refreshActivity,
+    );
     try {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -380,12 +399,50 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
-            'Ending before 00:00 stops your ambient sound, cancels the completion alarm, and exits without awarding XP or completing your task.',
-            style: TextStyle(
-              color: FocusPathColors.mutedInk,
-              height: 1.45,
-            ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Ending before 00:00 stops your ambient sound, cancels the completion alarm, and exits without awarding XP or completing your task.',
+                style: TextStyle(
+                  color: FocusPathColors.mutedInk,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: FocusPathColors.subtleSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: FocusPathColors.borderLine),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.spa_outlined,
+                      size: 16,
+                      color: FocusPathColors.webDeepGreen,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        abandonCoachLine,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: FocusPathColors.ink,
+                          height: 1.4,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
@@ -664,7 +721,11 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                   ],
                   const SizedBox(height: 20),
                   Text(
-                    _isBreakMode ? 'SHORT BREAK' : 'ONE THING AT A TIME',
+                    _isBreakMode
+                        ? (_activeBreakMinutes >= 25
+                            ? 'LONG BREAK (25M)'
+                            : 'SHORT BREAK')
+                        : 'ONE THING AT A TIME',
                     style: const TextStyle(
                       fontSize: 12,
                       letterSpacing: 2,
@@ -696,7 +757,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                   const SizedBox(height: 14),
                   Text(
                     _isBreakMode
-                        ? 'Step away and rest. Return when the break timer ends.'
+                        ? 'Step away and recharge. Return when the break timer ends.'
                         : _isPaused
                             ? 'Paused. Resume when you are ready.'
                             : 'Stay with this single block until the timer finishes.',
@@ -707,10 +768,22 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                       height: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  if (_activeRefocusContext != null) ...[
+                    const SizedBox(height: 14),
+                    _FocusShieldRefocusBanner(
+                      message: FocusCoachingEngine.buildRefocusMessage(
+                        context: _activeRefocusContext!,
+                        refreshActivity: ref.watch(
+                          authControllerProvider
+                              .select((s) => s.appState.refreshActivity),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
                   Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
+                    spacing: 10,
+                    runSpacing: 10,
                     alignment: WrapAlignment.center,
                     children: [
                       if (!_isBreakMode)
@@ -726,7 +799,20 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                           label: 'Take a 5m break',
                           icon: Icons.coffee_outlined,
                           variant: FocusPathButtonVariant.secondary,
-                          onPressed: _startBreak,
+                          onPressed: () => _startBreak(5),
+                        ),
+                      if (!_isBreakMode)
+                        FocusPathButton(
+                          label: 'Take a 25m break',
+                          icon: Icons.self_improvement_outlined,
+                          variant: FocusPathButtonVariant.secondary,
+                          onPressed: () => _startBreak(25),
+                        ),
+                      if (_isBreakMode)
+                        FocusPathButton(
+                          label: 'Back to focus block',
+                          icon: Icons.play_arrow_rounded,
+                          onPressed: _finishBreak,
                         ),
                     ],
                   ),
@@ -1014,10 +1100,19 @@ Future<void> launchFocusShield(
 
   if (!context.mounted) return;
   if (result == null) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final refreshActivity =
+        container.read(authControllerProvider).appState.refreshActivity;
+    final coaching = FocusCoachingEngine.buildRefocusMessage(
+      context: RefocusContext.abandon,
+      refreshActivity: refreshActivity,
+    );
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content:
-            Text('Session ended early. No XP awarded for unfinished block.'),
+      SnackBar(
+        content: Text(
+          'Session ended early (no XP awarded). $coaching',
+        ),
+        duration: const Duration(seconds: 5),
       ),
     );
     return;
@@ -1114,4 +1209,62 @@ Future<void> showStageUnlockedDialog(
       );
     },
   );
+}
+
+class _FocusShieldRefocusBanner extends StatelessWidget {
+  const _FocusShieldRefocusBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: FocusPathColors.focusShieldSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: FocusPathColors.freshLeafGreen.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.spa_outlined,
+            size: 18,
+            color: FocusPathColors.freshLeafGreen,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'REFOCUS COACH',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.2,
+                    color: FocusPathColors.freshLeafGreen,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Colors.white,
+                    height: 1.45,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

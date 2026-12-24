@@ -10,7 +10,12 @@ import 'widgets/roadmap_timeline.dart';
 
 /// Full 7-stage Focus Roadmap screen mirroring `#view-roadmap` in `Frontend/index.html`.
 class RoadmapScreen extends ConsumerWidget {
-  const RoadmapScreen({super.key});
+  const RoadmapScreen({
+    super.key,
+    this.onNavigateToTab,
+  });
+
+  final ValueChanged<int>? onNavigateToTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -115,8 +120,10 @@ class RoadmapScreen extends ConsumerWidget {
                     }
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) =>
-                            StageLessonScreen(stageIndex: stage.index),
+                        builder: (_) => StageLessonScreen(
+                          stageIndex: stage.index,
+                          onNavigateToTab: onNavigateToTab,
+                        ),
                       ),
                     );
                   },

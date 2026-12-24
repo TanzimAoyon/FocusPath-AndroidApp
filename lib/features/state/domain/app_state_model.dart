@@ -1255,6 +1255,27 @@ class FocusPathAppState {
         (sum, entry) => sum + ((entry['minutes'] as num?)?.toInt() ?? 0),
       );
 
+  /// Stage 4 reflection stored inside `app_state` JSON (`extraFields` + `stageNotes['3']`)
+  /// so Stage 5 & Review/Improve AI coaching adapt without any SQL schema changes.
+  String get stage4Reflection {
+    final fromExtra = (extraFields['stage4Reflection'] ?? '').toString().trim();
+    if (fromExtra.isNotEmpty) return fromExtra;
+    return (stageNotes['3'] ?? '').trim();
+  }
+
+  /// User's saved recharge/refocus activity (e.g. "5-min stretch", "cold water")
+  /// used inside Focus Shield pause/break/abandon coaching banners.
+  String get refreshActivity =>
+      (extraFields['refreshActivity'] ?? '').toString().trim();
+
+  /// Cached Stage 5 AI break rule text.
+  String get aiBreakRule =>
+      (extraFields['aiBreakRule'] ?? '').toString().trim();
+
+  /// Cached latest Weekend Review snapshot (Map with weekKey, weeklyRecap, optimalFocusWindow, goalAdjustments).
+  Map<String, dynamic>? get weekendReviewSnapshot =>
+      _asMap(extraFields['weekendReviewSnapshot']);
+
   GoalSummary? get activeGoal {
     if (goals.isEmpty) return null;
     for (final goal in goals) {

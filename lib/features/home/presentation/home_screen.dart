@@ -32,13 +32,18 @@ class HomeScreen extends ConsumerWidget {
     );
     if (nextIdx == null) {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const RoadmapScreen()),
+        MaterialPageRoute<void>(
+          builder: (_) => RoadmapScreen(onNavigateToTab: onNavigateToTab),
+        ),
       );
       return;
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => StageLessonScreen(stageIndex: nextIdx),
+        builder: (_) => StageLessonScreen(
+          stageIndex: nextIdx,
+          onNavigateToTab: onNavigateToTab,
+        ),
       ),
     );
   }
@@ -219,7 +224,8 @@ class HomeScreen extends ConsumerWidget {
                     TextButton(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => const RoadmapScreen(),
+                          builder: (_) =>
+                              RoadmapScreen(onNavigateToTab: onNavigateToTab),
                         ),
                       ),
                       child: const Text('View all'),
@@ -245,8 +251,10 @@ class HomeScreen extends ConsumerWidget {
                     }
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) =>
-                            StageLessonScreen(stageIndex: stage.index),
+                        builder: (_) => StageLessonScreen(
+                          stageIndex: stage.index,
+                          onNavigateToTab: onNavigateToTab,
+                        ),
                       ),
                     );
                   },

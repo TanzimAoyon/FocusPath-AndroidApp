@@ -184,7 +184,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         },
         onOpenRoadmap: () {
           Navigator.of(context).pop();
-          _openRoute(const RoadmapScreen());
+          _openRoute(RoadmapScreen(onNavigateToTab: _navigateToTab));
         },
         onOpenDailyPlan: () {
           Navigator.of(context).pop();

@@ -27,6 +27,7 @@ import 'package:focuspath_android_app/core/widgets/focuspath_avatar.dart';
 import 'package:focuspath_android_app/features/auth/data/auth_repository.dart';
 import 'package:focuspath_android_app/features/auth/domain/auth_account.dart';
 import 'package:focuspath_android_app/features/auth/presentation/auth_controller.dart';
+import 'package:focuspath_android_app/features/coaching/domain/focus_coaching_engine.dart';
 import 'package:focuspath_android_app/features/daily/presentation/daily_plan_screen.dart';
 import 'package:focuspath_android_app/features/focus_shield/presentation/focus_shield_screen.dart';
 import 'package:focuspath_android_app/features/goals/data/ai_repository.dart';
@@ -43,6 +44,7 @@ import 'package:focuspath_android_app/features/profile/presentation/profile_scre
 import 'package:focuspath_android_app/features/profile/presentation/widgets/activity_bar_chart.dart';
 import 'package:focuspath_android_app/features/review/presentation/weekly_review_screen.dart';
 import 'package:focuspath_android_app/features/roadmap/presentation/roadmap_screen.dart';
+import 'package:focuspath_android_app/features/roadmap/presentation/stage_lesson_screen.dart';
 import 'package:focuspath_android_app/features/settings/presentation/settings_screen.dart';
 import 'package:focuspath_android_app/features/shell/presentation/main_shell_screen.dart';
 import 'package:focuspath_android_app/features/state/data/app_state_repository.dart';
@@ -2533,4 +2535,514 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  // =========================================================================
+  // 19. Zero Illogical Checkboxes Across Goals & All 7 Stages + Highlighted 3 Milestones
+  // =========================================================================
+  for (final isDark in const [false, true]) {
+    testWidgets(
+      'QA 19: Zero checkboxes on Goals & all 7 Roadmap stages; 3 Milestones highlighted with sequential locking (${isDark ? "Dark" : "Light"} 360x800)',
+      (tester) async {
+        _setPhoneViewport(tester, const Size(360, 800));
+        final storage = _QaTokenStorage();
+        final theme = isDark
+            ? FocusPathTheme.dark(useGoogleFonts: false)
+            : FocusPathTheme.light(useGoogleFonts: false);
+
+        final unlockedAllGoal = const GoalSummary(
+          id: 'g-m',
+          title: 'Build Real Flutter Mastery',
+          shortMilestone: 'Ship first working screen',
+          midMilestone: 'Complete state management module',
+          longMilestone: 'Launch production Android app',
+          shortProgress: 100,
+          midProgress: 20, // Mid unlocked (short == 100), Long locked (mid < 40)
+          longProgress: 0,
+          completedStages: [0, 1, 2],
+        );
+
+        // 1. Goals screen: 3 prominent highlighted milestone tiles + zero Checkbox widgets
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              secureTokenStorageProvider.overrideWithValue(storage),
+              aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+              partnerRepositoryProvider
+                  .overrideWithValue(_QaPartnerRepository(storage)),
+              notificationServiceProvider
+                  .overrideWithValue(_QaNotificationService()),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              home: Scaffold(body: GoalsScreen(onNavigateToTab: (_) {})),
+            ),
+          ),
+        );
+        var container = ProviderScope.containerOf(
+          tester.element(find.byType(GoalsScreen)),
+        );
+        container.read(authControllerProvider.notifier).state =
+            AuthSessionState(
+          status: AuthStatus.guest,
+          account: AuthAccount.guest(),
+          appState: FocusPathAppState.empty().copyWith(
+            activeGoalId: unlockedAllGoal.id,
+            goals: [unlockedAllGoal],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.byType(CheckboxListTile), findsNothing);
+        await _scrollTo(tester, find.text('MILESTONE 1 OF 3'));
+        expect(find.text('MILESTONE 1 OF 3'), findsOneWidget);
+        expect(find.text('Completed'), findsOneWidget);
+        await _scrollTo(tester, find.text('MILESTONE 2 OF 3'));
+        expect(find.text('AI Actions'), findsOneWidget);
+        await _scrollTo(tester, find.text('MILESTONE 3 OF 3'));
+        expect(find.text('Locked'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // 2. All 7 Roadmap Stages (indices 0..6): zero Checkbox widgets & zero overflows
+        final allStagesUnlockedGoal = unlockedAllGoal.copyWith(
+          midProgress: 70,
+          completedStages: const [0, 1, 2, 3, 4, 5, 6],
+        );
+        for (var idx = 0; idx < 7; idx++) {
+          await tester.pumpWidget(
+            ProviderScope(
+              key: UniqueKey(),
+              overrides: [
+                secureTokenStorageProvider.overrideWithValue(storage),
+                aiRepositoryProvider
+                    .overrideWithValue(_QaAiRepository(storage)),
+                notificationServiceProvider
+                    .overrideWithValue(_QaNotificationService()),
+              ],
+              child: MaterialApp(
+                theme: theme,
+                home: StageLessonScreen(
+                  stageIndex: idx,
+                  nowOverride: DateTime(2026, 12, 26, 11, 0), // Saturday
+                ),
+              ),
+            ),
+          );
+          container = ProviderScope.containerOf(
+            tester.element(find.byType(StageLessonScreen)),
+          );
+          container.read(authControllerProvider.notifier).state =
+              AuthSessionState(
+            status: AuthStatus.guest,
+            account: AuthAccount.guest(),
+            appState: FocusPathAppState.empty().copyWith(
+              activeGoalId: allStagesUnlockedGoal.id,
+              goals: [allStagesUnlockedGoal],
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(Checkbox), findsNothing);
+          expect(find.byType(CheckboxListTile), findsNothing);
+          expect(find.textContaining('/3 checked'), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+
+  // =========================================================================
+  // 20. Stage 4 Strict Sequential Auto-Unlock (2 Practices -> 4 To-Dos -> Focus Timer -> Reflection -> Stage 5 AI)
+  // =========================================================================
+  testWidgets(
+    'QA 20: Stage 4 auto-unlocks 2 Practices -> 4 To-Dos -> Time Block Focus Timer -> Quick Reflection -> feeds Stage 5 AI break rule',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+
+      // Unit verify sequential auto-unlock progression states
+      final s0 = Stage4AutoProgress.fromAppState(FocusPathAppState.empty());
+      expect(s0.step1Unlocked, isTrue);
+      expect(s0.step1Done, isFalse);
+      expect(s0.step2Unlocked, isFalse);
+      expect(s0.step3Unlocked, isFalse);
+      expect(s0.reflectionUnlocked, isFalse);
+
+      // Even if user already has 4 done todos, Step 2 stays locked until 2 practices done!
+      final todosOnly = FocusPathAppState.empty().copyWith(
+        todos: List.generate(
+          4,
+          (i) => {'id': 't$i', 'title': 'Task $i', 'done': true},
+        ),
+      );
+      expect(Stage4AutoProgress.fromAppState(todosOnly).step2Unlocked, isFalse);
+
+      // Mount Stage 4 screen with 0 actions -> Step 2, Step 3 & Reflection locked
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const StageLessonScreen(stageIndex: 3),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(StageLessonScreen)),
+      );
+      final goal = const GoalSummary(
+        id: 'g4',
+        title: 'Master Algorithms',
+        shortProgress: 100,
+        midProgress: 50,
+      );
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: FocusPathAppState.empty().copyWith(
+          activeGoalId: goal.id,
+          goals: [goal],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0/2'), findsOneWidget);
+      expect(find.text('THE TIME BLOCK METHOD'), findsNothing);
+      expect(find.byType(TextField), findsNothing); // Reflection locked!
+
+      // Step 1 -> complete 2 real Practices -> Step 2 unlocks (0/4)
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: container.read(authControllerProvider).appState.copyWith(
+          practices: const [
+            {'id': 'p1', 'title': 'Drill 1', 'done': true},
+            {'id': 'p2', 'title': 'Drill 2', 'done': true},
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('0/4'), findsOneWidget);
+      expect(find.text('THE TIME BLOCK METHOD'), findsNothing);
+
+      // Step 2 -> complete 4 real To-Dos -> Step 3 unlocks with Time Block Method intro!
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: container.read(authControllerProvider).appState.copyWith(
+          todos: const [
+            {'id': 't1', 'title': 'T1', 'done': true},
+            {'id': 't2', 'title': 'T2', 'done': true},
+            {'id': 't3', 'title': 'T3', 'done': true},
+            {'id': 't4', 'title': 'T4', 'done': true},
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, find.text('THE TIME BLOCK METHOD'));
+      expect(find.text('THE TIME BLOCK METHOD'), findsOneWidget);
+      expect(find.text('Launch Focus Timer'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing); // Reflection still locked until 1 Focus Timer 00:00!
+
+      // Step 3 -> complete 1 natural Focus Shield 00:00 -> Quick Reflection unlocks!
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: container.read(authControllerProvider).appState.copyWith(
+          focusSessions: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, find.text('Save reflection for AI coaching'));
+      expect(find.byType(TextField), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextField),
+        'My phone distracted me after 25 minutes.',
+      );
+      await tester.tap(find.text('Save reflection for AI coaching'));
+      await tester.pumpAndSettle();
+
+      final savedReflection =
+          container.read(authControllerProvider).appState.stage4Reflection;
+      expect(savedReflection, 'My phone distracted me after 25 minutes.');
+
+      // Stage 5 (Protect Your Energy, index 5) AI Break Rule uses Stage 4 reflection!
+      final breakRule = FocusCoachingEngine.buildDeterministicBreakRule(
+        appState: container.read(authControllerProvider).appState,
+      );
+      expect(breakRule.toLowerCase(), contains('stage 4 reflection'));
+      expect(breakRule.toLowerCase(), contains('phone'));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 21. Peak Focus Window Calculation & Focus Shield Personalized Refocus Coaching
+  // =========================================================================
+  testWidgets(
+    'QA 21: Peak Focus detects best time of day and Focus Shield coaches with saved refreshActivity on Pause, 5m/25m Break, and Abandon',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final storage = _QaTokenStorage();
+
+      // Morning: 3 completed, 0 abandoned (100%)
+      // Evening: 1 completed, 2 abandoned (33%)
+      final timedState = FocusPathAppState.empty().copyWith(
+        focusSessions: 4,
+        extraFields: const {'refreshActivity': 'cold water & shoulder stretch'},
+        history: const [
+          {'type': 'focus', 'date': '2026-12-22', 'time': '08:30', 'minutes': 25},
+          {'type': 'focus', 'date': '2026-12-23', 'time': '09:15', 'minutes': 30},
+          {'type': 'practice', 'date': '2026-12-24', 'time': '10:00', 'minutes': 25},
+          {'type': 'focus', 'date': '2026-12-22', 'time': '19:30', 'minutes': 25},
+          {'type': 'focus_abandoned', 'date': '2026-12-23', 'time': '20:00', 'minutes': 10, 'abandoned': true},
+          {'type': 'focus_abandoned', 'date': '2026-12-24', 'time': '20:15', 'minutes': 5, 'abandoned': true},
+        ],
+      );
+
+      final peak = FocusCoachingEngine.analyzePeakFocusWindow(timedState);
+      expect(peak.hasEnoughData, isTrue);
+      expect(peak.peakWindow, DayPartWindow.morning);
+      expect(peak.recommendation, contains('Morning'));
+      expect(peak.recommendation, contains('08:00 – 11:30'));
+
+      // Verify all 4 personalized refocus coaching contexts mention saved refreshActivity
+      for (final ctx in RefocusContext.values) {
+        final msg = FocusCoachingEngine.buildRefocusMessage(
+          context: ctx,
+          refreshActivity: 'cold water & shoulder stretch',
+        );
+        expect(msg, contains('cold water & shoulder stretch'));
+      }
+
+      // Mount FocusShieldScreen -> verify Pause, 5m Break, 25m Break, and Abandon show refreshActivity
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const FocusShieldScreen(
+              taskTitle: 'System Design Block',
+              durationMinutes: 25,
+            ),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FocusShieldScreen)),
+      );
+      container.read(authControllerProvider.notifier).state = AuthSessionState(
+        status: AuthStatus.guest,
+        account: AuthAccount.guest(),
+        appState: timedState,
+      );
+      await tester.pump();
+
+      // 1. Pause -> shows REFOCUS COACH referencing saved refreshActivity
+      await tester.tap(find.text('Pause session'));
+      await tester.pump();
+      expect(find.text('REFOCUS COACH'), findsOneWidget);
+      expect(
+        find.textContaining('cold water & shoulder stretch'),
+        findsOneWidget,
+      );
+
+      // 2. Resume then start 5m break -> shows 5-minute coaching with refreshActivity
+      await tester.ensureVisible(find.text('Resume session'));
+      await tester.pump();
+      await tester.tap(find.text('Resume session'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Take a 5m break'));
+      await tester.pump();
+      await tester.tap(find.text('Take a 5m break'));
+      await tester.pump();
+      expect(find.text('SHORT BREAK'), findsOneWidget);
+      expect(find.text('05:00'), findsOneWidget);
+      expect(
+        find.textContaining('cold water & shoulder stretch'),
+        findsOneWidget,
+      );
+
+      // 3. Return from 5m break -> start 25m break -> shows 25-minute recharge coaching
+      await tester.ensureVisible(find.text('Back to focus block'));
+      await tester.pump();
+      await tester.tap(find.text('Back to focus block'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Take a 25m break'));
+      await tester.pump();
+      await tester.tap(find.text('Take a 25m break'));
+      await tester.pump();
+      expect(find.text('LONG BREAK (25M)'), findsOneWidget);
+      expect(find.text('25:00'), findsOneWidget);
+      expect(
+        find.textContaining('cold water & shoulder stretch'),
+        findsOneWidget,
+      );
+
+      // 4. Tap Abandon -> confirmation dialog displays personalized abandon coaching
+      await tester.ensureVisible(find.text('End early / Abandon session'));
+      await tester.pump();
+      await tester.tap(find.text('End early / Abandon session'));
+      await tester.pumpAndSettle();
+      expect(find.text('Abandon focus session?'), findsOneWidget);
+      expect(
+        find.textContaining('Reset without guilt: step away for cold water & shoulder stretch'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Keep focusing'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 22. Weekly Review Visual Charts (Zero Text Box) & Automated Weekend Review (Zero Checkbox/Text Box)
+  // =========================================================================
+  for (final isDark in const [false, true]) {
+    testWidgets(
+      'QA 22: Weekly Review renders focus charts with zero TextFields and Review & Improve renders Weekend Review with zero Checkboxes/TextFields (${isDark ? "Dark" : "Light"} 360x800)',
+      (tester) async {
+        _setPhoneViewport(tester, const Size(360, 800));
+        final storage = _QaTokenStorage();
+        final theme = isDark
+            ? FocusPathTheme.dark(useGoogleFonts: false)
+            : FocusPathTheme.light(useGoogleFonts: false);
+
+        final weekState = FocusPathAppState.empty().copyWith(
+          streak: 6,
+          focusSessions: 3,
+          activeDays: const ['2026-12-21', '2026-12-22', '2026-12-24'],
+          activeGoalId: 'g-rev',
+          goals: const [
+            GoalSummary(
+              id: 'g-rev',
+              title: 'Ship Indie Android App',
+              shortProgress: 100,
+              midProgress: 65,
+            ),
+          ],
+          history: const [
+            {'type': 'focus', 'date': '2026-12-21', 'time': '09:00', 'minutes': 25},
+            {'type': 'focus', 'date': '2026-12-22', 'time': '09:30', 'minutes': 40},
+            {'type': 'practice', 'date': '2026-12-24', 'time': '10:00', 'minutes': 30},
+            {'type': 'task', 'date': '2026-12-24', 'time': '10:45', 'minutes': 15},
+            {'type': 'focus_abandoned', 'date': '2026-12-23', 'time': '21:30', 'minutes': 8, 'abandoned': true},
+          ],
+        );
+
+        // 1. WeeklyReviewScreen: charts + stats, ZERO TextField, ZERO Checkbox
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              secureTokenStorageProvider.overrideWithValue(storage),
+              notificationServiceProvider
+                  .overrideWithValue(_QaNotificationService()),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              home: WeeklyReviewScreen(
+                nowOverride: DateTime(2026, 12, 24, 12, 0), // Thursday
+              ),
+            ),
+          ),
+        );
+        var container = ProviderScope.containerOf(
+          tester.element(find.byType(WeeklyReviewScreen)),
+        );
+        container.read(authControllerProvider.notifier).state =
+            AuthSessionState(
+          status: AuthStatus.guest,
+          account: AuthAccount.guest(),
+          appState: weekState,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.text('Weekly Focus Minutes (Mon–Sun)'), findsOneWidget);
+        await _scrollTo(tester, find.text('Total focus time'));
+        expect(find.text('Total focus time'), findsOneWidget);
+        expect(find.text('Completed vs abandoned'), findsOneWidget);
+        await _scrollTo(tester, find.text('Peak Focus Time-of-Day Breakdown'));
+        expect(find.text('Peak Focus Time-of-Day Breakdown'), findsOneWidget);
+        expect(find.byType(CustomPaint), findsWidgets);
+        expect(tester.takeException(), isNull);
+
+        // 2. Stage 7 Review & Improve on Weekday (Thursday) -> countdown badge, ZERO TextField/Checkbox
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              secureTokenStorageProvider.overrideWithValue(storage),
+              aiRepositoryProvider.overrideWithValue(_QaAiRepository(storage)),
+              notificationServiceProvider
+                  .overrideWithValue(_QaNotificationService()),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              home: StageLessonScreen(
+                stageIndex: 6,
+                nowOverride: DateTime(2026, 12, 24, 12, 0), // Thursday -> 2 days until Saturday
+              ),
+            ),
+          ),
+        );
+        container = ProviderScope.containerOf(
+          tester.element(find.byType(StageLessonScreen)),
+        );
+        container.read(authControllerProvider.notifier).state =
+            AuthSessionState(
+          status: AuthStatus.guest,
+          account: AuthAccount.guest(),
+          appState: weekState,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.text('Automated Weekend Review'), findsOneWidget);
+        expect(find.text('Next review unlocks in 2 days'), findsOneWidget);
+        expect(find.text('1. Weekly Focus Recap'), findsOneWidget);
+        await _scrollTo(
+          tester,
+          find.text('2. Optimal High-Priority Focus Window'),
+        );
+        expect(
+          find.text('2. Optimal High-Priority Focus Window'),
+          findsOneWidget,
+        );
+        await _scrollTo(tester, find.text('3. Actionable Goal Adjustments'));
+        expect(find.text('3. Actionable Goal Adjustments'), findsOneWidget);
+        expect(find.textContaining('Ship Indie Android App'), findsWidgets);
+        expect(tester.takeException(), isNull);
+
+        // 3. Stage 7 Review & Improve on Weekend (Saturday) -> unlocked badge!
+        final satReport = FocusCoachingEngine.evaluateWeekendReview(
+          weekState,
+          now: DateTime(2026, 12, 26, 10, 0), // Saturday
+        );
+        expect(satReport.isWeekendNow, isTrue);
+        expect(satReport.countdownBadgeLabel, 'Weekend Review Unlocked');
+        expect(satReport.goalAdjustments.length, greaterThanOrEqualTo(3));
+      },
+    );
+  }
 }
