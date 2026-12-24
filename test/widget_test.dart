@@ -231,7 +231,10 @@ class _FakeNotificationService extends NotificationService {
   }
 
   @override
-  Future<void> showFocusCompletionChime({required String taskTitle}) async {
+  Future<void> showFocusCompletionChime({
+    required String taskTitle,
+    bool playSound = true,
+  }) async {
     focusChimeCalls++;
   }
 
@@ -582,7 +585,7 @@ void main() {
   );
 
   testWidgets(
-    'Ambient audio scenes (5 scenes + Off + volume) and custom _v2 notification chimes are wired',
+    'Ambient audio scenes (5 scenes + Off + volume) and custom _v3 notification chimes are wired',
     (tester) async {
       // Verify all 5 scenes + Off exist in catalog with bundled .ogg paths
       expect(AmbientSoundCatalog.scenes.length, 6);
@@ -594,10 +597,10 @@ void main() {
         expect(scene.assetPath, 'assets/audio/${scene.id}.ogg');
       }
 
-      // Verify bumped _v2 notification channels & custom raw resource chime names
-      expect(NotificationService.focusChannelId, endsWith('_v2'));
-      expect(NotificationService.reminderChannelId, endsWith('_v2'));
-      expect(NotificationService.partnerChannelId, endsWith('_v2'));
+      // Verify bumped _v3 notification channels & bare custom raw resource chime names
+      expect(NotificationService.focusChannelId, endsWith('_v3'));
+      expect(NotificationService.reminderChannelId, endsWith('_v3'));
+      expect(NotificationService.partnerChannelId, endsWith('_v3'));
       expect(
         NotificationService.focusCompleteSoundResource,
         'focus_complete_chime',

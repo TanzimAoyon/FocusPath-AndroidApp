@@ -299,6 +299,88 @@ class SettingsScreen extends ConsumerWidget {
                 Row(
                   children: [
                     Icon(
+                      Icons.volume_up_outlined,
+                      size: 20,
+                      color: fp.accentGreen,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Notifications & Sounds',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Switch(
+                      value: settings.soundEffectsEnabled,
+                      activeThumbColor: FocusPathColors.primaryGreen,
+                      onChanged: (enabled) => ref
+                          .read(appSettingsProvider.notifier)
+                          .setSoundEffectsEnabled(enabled),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Play crisp in-app chimes when you complete a To-Do, Practice session, or natural 00:00 Focus Shield block.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FocusPathButton(
+                      label: 'Test Completion Chime',
+                      icon: Icons.music_note_rounded,
+                      variant: FocusPathButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () async {
+                        await ref
+                            .read(soundEffectsServiceProvider)
+                            .playFocusComplete(enabled: true);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Playing Focus Shield completion chime…'),
+                          ),
+                        );
+                      },
+                    ),
+                    FocusPathButton(
+                      label: 'Test Alarm Notification (5s)',
+                      icon: Icons.alarm_on_rounded,
+                      variant: FocusPathButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () async {
+                        final res = await ref
+                            .read(notificationServiceProvider)
+                            .scheduleTestAlarmInSeconds(seconds: 5);
+                        if (!context.mounted) return;
+                        final msg = !res.permissionGranted
+                            ? 'Allow notification permission in Android settings first.'
+                            : res.scheduled
+                                ? 'Alarm scheduled in 5s — lock your screen now to verify!'
+                                : 'Could not schedule test alarm on this device.';
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(msg)),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          FocusPathCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
                       Icons.battery_saver_outlined,
                       size: 20,
                       color: fp.accentGreen,

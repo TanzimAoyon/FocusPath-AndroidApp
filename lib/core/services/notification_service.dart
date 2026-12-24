@@ -40,12 +40,14 @@ class NotificationService {
   String _resolvedTimezoneName = 'UTC';
 
   static const int focusTimerNotificationId = 1001;
+  static const int testAlarmNotificationId = 1099;
   static const int dailyStreakNotificationId = 2001;
   static const int partnerAlertBaseId = 3000;
 
-  static const String focusChannelId = 'focuspath_focus_timer_v2';
-  static const String reminderChannelId = 'focuspath_task_reminders_v2';
-  static const String partnerChannelId = 'focuspath_partner_alerts_v2';
+  static const String focusChannelId = 'focuspath_focus_timer_v3';
+  static const String focusSilentChannelId = 'focuspath_focus_timer_silent_v3';
+  static const String reminderChannelId = 'focuspath_task_reminders_v3';
+  static const String partnerChannelId = 'focuspath_partner_alerts_v3';
 
   static const String focusCompleteSoundResource = 'focus_complete_chime';
   static const String taskReminderSoundResource = 'task_reminder_bell';
@@ -62,9 +64,67 @@ class NotificationService {
 
     try {
       await _plugin.initialize(settings: initSettings);
+      await _registerAndroidNotificationChannels();
       _initialized = true;
     } catch (error) {
       debugPrint('NotificationService.initialize skipped: $error');
+    }
+  }
+
+  /// Explicitly registers all `_v3` Android notification channels on startup so
+  /// Android/Xiaomi discards any previously cached silent channels and honors
+  /// custom raw chimes, vibration, Importance.max, and Alarm audio attributes.
+  Future<void> _registerAndroidNotificationChannels() async {
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return;
+
+    const channels = <AndroidNotificationChannel>[
+      AndroidNotificationChannel(
+        focusChannelId,
+        'Focus Shield Alarms',
+        description: 'Alarm chimes when your Focus Shield countdown hits 00:00.',
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+      ),
+      AndroidNotificationChannel(
+        focusSilentChannelId,
+        'Focus Shield Status',
+        description:
+            'Visual completion banner when in-app foreground chime already played.',
+        importance: Importance.high,
+        playSound: false,
+        enableVibration: true,
+      ),
+      AndroidNotificationChannel(
+        reminderChannelId,
+        'Task & Streak Reminders',
+        description: 'Scheduled reminders for FocusPath tasks, practice, and streaks.',
+        importance: Importance.high,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
+      ),
+      AndroidNotificationChannel(
+        partnerChannelId,
+        'Study Partner Alerts',
+        description: 'Invitations, nudges, and XP boosts from your study partners.',
+        importance: Importance.high,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
+      ),
+    ];
+
+    for (final channel in channels) {
+      try {
+        await androidImpl.createNotificationChannel(channel);
+      } catch (error) {
+        debugPrint('Channel creation skipped (${channel.id}): $error');
+      }
     }
   }
 
@@ -255,15 +315,16 @@ class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         focusChannelId,
-        'Focus Shield Timer',
+        'Focus Shield Alarms',
         channelDescription:
-            'Alerts when your Focus Shield countdown timer finishes.',
+            'Alarm chimes when your Focus Shield countdown hits 00:00.',
         importance: Importance.max,
         priority: Priority.high,
         category: AndroidNotificationCategory.alarm,
         visibility: NotificationVisibility.public,
         fullScreenIntent: true,
         playSound: true,
+        enableVibration: true,
         sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
         audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
@@ -280,27 +341,96 @@ class NotificationService {
     );
   }
 
-  /// Fires the Focus Shield completion alarm chime immediately when the
-  /// countdown naturally hits `00:00` in the foreground.
+  /// Schedules a real `_v3` Focus Shield alarm notification [seconds] ahead
+  /// so users can lock their screen and verify locked-screen alarm ringing.
+  Future<NotificationScheduleResult> scheduleTestAlarmInSeconds({
+    int seconds = 5,
+    bool requestPermission = true,
+  }) async {
+    await initialize();
+    if (!_initialized) {
+      return const NotificationScheduleResult(scheduled: false);
+    }
+
+    if (requestPermission) {
+      final allowed = await requestAndroidPermissions(requestExactAlarm: true);
+      if (!allowed) {
+        return const NotificationScheduleResult(
+          scheduled: false,
+          permissionGranted: false,
+        );
+      }
+    }
+
+    final safeSeconds = seconds.clamp(2, 60);
+    final scheduledAt =
+        tz.TZDateTime.now(tz.local).add(Duration(seconds: safeSeconds));
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        focusChannelId,
+        'Focus Shield Alarms',
+        channelDescription:
+            'Alarm chimes when your Focus Shield countdown hits 00:00.',
+        importance: Importance.max,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.alarm,
+        visibility: NotificationVisibility.public,
+        fullScreenIntent: true,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+      ),
+    );
+
+    return _scheduleWithFallback(
+      id: testAlarmNotificationId,
+      scheduledDate: scheduledAt,
+      details: details,
+      title: 'FocusPath Alarm Test',
+      body: 'Your locked-screen Focus Shield alarm chime is working!',
+      payload: 'focus_alarm_test',
+      preferAlarmClock: true,
+    );
+  }
+
+  /// Fires the Focus Shield completion notification when the countdown naturally
+  /// hits `00:00` in the foreground. Pass [playSound] = false when in-app
+  /// `SoundEffectsService` already played `focus_complete_chime.ogg` to avoid double-ringing.
   Future<void> showFocusCompletionChime({
     required String taskTitle,
+    bool playSound = true,
   }) async {
     await initialize();
     if (!_initialized) return;
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        focusChannelId,
-        'Focus Shield Timer',
-        channelDescription:
-            'Alerts when your Focus Shield countdown timer finishes.',
-        importance: Importance.max,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.alarm,
-        playSound: true,
-        sound: RawResourceAndroidNotificationSound(focusCompleteSoundResource),
-        audioAttributesUsage: AudioAttributesUsage.alarm,
-      ),
+    final details = NotificationDetails(
+      android: playSound
+          ? const AndroidNotificationDetails(
+              focusChannelId,
+              'Focus Shield Alarms',
+              channelDescription:
+                  'Alarm chimes when your Focus Shield countdown hits 00:00.',
+              importance: Importance.max,
+              priority: Priority.high,
+              category: AndroidNotificationCategory.alarm,
+              visibility: NotificationVisibility.public,
+              playSound: true,
+              enableVibration: true,
+              sound:
+                  RawResourceAndroidNotificationSound(focusCompleteSoundResource),
+              audioAttributesUsage: AudioAttributesUsage.alarm,
+            )
+          : const AndroidNotificationDetails(
+              focusSilentChannelId,
+              'Focus Shield Status',
+              channelDescription:
+                  'Visual completion banner when in-app foreground chime already played.',
+              importance: Importance.high,
+              priority: Priority.high,
+              playSound: false,
+              enableVibration: true,
+            ),
     );
 
     try {
@@ -353,12 +483,13 @@ class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         reminderChannelId,
-        'Task & Practice Reminders',
+        'Task & Streak Reminders',
         channelDescription:
-            'Scheduled reminders for FocusPath tasks and practice.',
+            'Scheduled reminders for FocusPath tasks, practice, and streaks.',
         importance: Importance.high,
         priority: Priority.high,
         playSound: true,
+        enableVibration: true,
         sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
       ),
     );
@@ -480,12 +611,13 @@ class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         reminderChannelId,
-        'Task & Practice Reminders',
+        'Task & Streak Reminders',
         channelDescription:
-            'Scheduled reminders for FocusPath tasks and practice.',
+            'Scheduled reminders for FocusPath tasks, practice, and streaks.',
         importance: Importance.high,
         priority: Priority.high,
         playSound: true,
+        enableVibration: true,
         sound: RawResourceAndroidNotificationSound(taskReminderSoundResource),
       ),
     );

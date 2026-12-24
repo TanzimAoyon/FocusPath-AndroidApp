@@ -12,6 +12,7 @@ import '../../../core/services/home_widget_sync_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/secure_token_storage.dart';
+import '../../../core/services/sound_effects_service.dart';
 import '../../../core/widgets/custom_avatar_model.dart';
 import '../../../core/widgets/focuspath_avatar.dart';
 import '../../coaching/domain/focus_coaching_engine.dart';
@@ -120,6 +121,14 @@ final homeWidgetSyncServiceProvider = Provider<HomeWidgetSyncService>(
 
 final ambientAudioServiceProvider = Provider<AmbientAudioService>((ref) {
   final service = AmbientAudioService();
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
+});
+
+final soundEffectsServiceProvider = Provider<SoundEffectsService>((ref) {
+  final service = SoundEffectsService();
   ref.onDispose(() {
     unawaited(service.dispose());
   });

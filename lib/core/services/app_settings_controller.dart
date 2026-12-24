@@ -12,6 +12,7 @@ class AppSettingsState {
     this.streakReminderEnabled = true,
     this.streakReminderHour = 20,
     this.streakReminderMinute = 0,
+    this.soundEffectsEnabled = true,
     this.pinnedBadgeId,
   });
 
@@ -19,6 +20,7 @@ class AppSettingsState {
   final bool streakReminderEnabled;
   final int streakReminderHour;
   final int streakReminderMinute;
+  final bool soundEffectsEnabled;
   final String? pinnedBadgeId;
 
   TimeOfDay get streakReminderTime => TimeOfDay(
@@ -39,6 +41,7 @@ class AppSettingsState {
     bool? streakReminderEnabled,
     int? streakReminderHour,
     int? streakReminderMinute,
+    bool? soundEffectsEnabled,
     String? pinnedBadgeId,
     bool clearPinnedBadge = false,
   }) {
@@ -48,6 +51,7 @@ class AppSettingsState {
           streakReminderEnabled ?? this.streakReminderEnabled,
       streakReminderHour: streakReminderHour ?? this.streakReminderHour,
       streakReminderMinute: streakReminderMinute ?? this.streakReminderMinute,
+      soundEffectsEnabled: soundEffectsEnabled ?? this.soundEffectsEnabled,
       pinnedBadgeId:
           clearPinnedBadge ? null : (pinnedBadgeId ?? this.pinnedBadgeId),
     );
@@ -57,6 +61,7 @@ class AppSettingsState {
   static const _streakEnabledKey = 'focuspath_streak_reminder_enabled_v1';
   static const _streakHourKey = 'focuspath_streak_reminder_hour_v1';
   static const _streakMinuteKey = 'focuspath_streak_reminder_minute_v1';
+  static const _soundEffectsKey = 'focuspath_sound_effects_enabled_v1';
   static const _pinnedBadgeKey = 'focuspath_pinned_badge_id_v1';
 
   static ThemeMode parseThemeMode(String? raw) {
@@ -86,6 +91,7 @@ class AppSettingsState {
         streakReminderHour: (prefs.getInt(_streakHourKey) ?? 20).clamp(0, 23),
         streakReminderMinute:
             (prefs.getInt(_streakMinuteKey) ?? 0).clamp(0, 59),
+        soundEffectsEnabled: prefs.getBool(_soundEffectsKey) ?? true,
         pinnedBadgeId: prefs.getString(_pinnedBadgeKey),
       );
     } catch (_) {
@@ -134,6 +140,7 @@ class AppSettingsController extends Notifier<AppSettingsState> {
         streakReminderEnabled: loaded.streakReminderEnabled,
         streakReminderHour: loaded.streakReminderHour,
         streakReminderMinute: loaded.streakReminderMinute,
+        soundEffectsEnabled: loaded.soundEffectsEnabled,
         pinnedBadgeId: state.pinnedBadgeId ?? loaded.pinnedBadgeId,
       );
     }
@@ -172,6 +179,15 @@ class AppSettingsController extends Notifier<AppSettingsState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(AppSettingsState._streakHourKey, safeHour);
       await prefs.setInt(AppSettingsState._streakMinuteKey, safeMinute);
+    } catch (_) {}
+  }
+
+  Future<void> setSoundEffectsEnabled(bool enabled) async {
+    _hydrated = true;
+    state = state.copyWith(soundEffectsEnabled: enabled);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(AppSettingsState._soundEffectsKey, enabled);
     } catch (_) {}
   }
 

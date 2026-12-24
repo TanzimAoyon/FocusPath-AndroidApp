@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/services/app_settings_controller.dart';
 import '../../../core/services/calendar_export_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/widgets/focus_celebration_sheet.dart';
@@ -143,6 +144,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         .togglePractice(id, done);
     if (!mounted) return;
     if (done && feedback != null) {
+      final sfxEnabled = ref.read(appSettingsProvider).soundEffectsEnabled;
+      ref.read(soundEffectsServiceProvider).playTaskDone(enabled: sfxEnabled);
       await showMascotCelebrationOverlay(
         context,
         sessionLabel: 'Practice complete',

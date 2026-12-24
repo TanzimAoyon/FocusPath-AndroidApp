@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/ambient_audio_service.dart';
+import '../../../core/services/app_settings_controller.dart';
 import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/sound_effects_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/theme/focuspath_theme.dart';
 import '../../../core/widgets/focus_celebration_sheet.dart';
@@ -51,6 +53,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
   late final NotificationService _notificationService;
   late final FocusShieldLockService _lockService;
   late final AmbientAudioService _ambientAudio;
+  late final SoundEffectsService _soundEffects;
   late final int _initialSeconds;
   late int _remainingSeconds;
   int? _savedFocusRemainingSeconds;
@@ -83,6 +86,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     _notificationService = ref.read(notificationServiceProvider);
     _lockService = ref.read(focusShieldLockServiceProvider);
     _ambientAudio = ref.read(ambientAudioServiceProvider);
+    _soundEffects = ref.read(soundEffectsServiceProvider);
     _selectedSound = AmbientSoundCatalog.normalizeId(
       ref.read(authControllerProvider).appState.sound,
     );
@@ -356,8 +360,17 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
     _holdUnlockTimer?.cancel();
 
     await _cleanupNativeHooks();
+
+    final sfxEnabled = ref.read(appSettingsProvider).soundEffectsEnabled;
+    // Play foreground completion chime directly via just_audio after stopping ambient audio,
+    // without blocking session completion or navigation if the audio HAL is busy.
+    // Silence the duplicate notification sound when foreground audio already handles it.
+    if (sfxEnabled) {
+      unawaited(_soundEffects.playFocusComplete(enabled: true));
+    }
     await _notificationService.showFocusCompletionChime(
       taskTitle: widget.taskTitle,
+      playSound: !sfxEnabled,
     );
 
     final feedback =

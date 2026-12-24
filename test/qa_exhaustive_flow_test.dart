@@ -18,6 +18,7 @@ import 'package:focuspath_android_app/core/services/focus_shield_lock_service.da
 import 'package:focuspath_android_app/core/services/home_widget_sync_service.dart';
 import 'package:focuspath_android_app/core/services/notification_service.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
+import 'package:focuspath_android_app/core/services/sound_effects_service.dart';
 import 'package:focuspath_android_app/core/theme/focuspath_theme.dart';
 import 'package:focuspath_android_app/core/widgets/custom_avatar_model.dart';
 import 'package:focuspath_android_app/core/widgets/custom_avatar_painter.dart';
@@ -378,9 +379,30 @@ class _QaNotificationService extends NotificationService {
     );
   }
 
+  bool? lastCompletionChimePlaySound;
+  int testAlarmCalls = 0;
+  int? lastTestAlarmSeconds;
+
   @override
-  Future<void> showFocusCompletionChime({required String taskTitle}) async {
+  Future<void> showFocusCompletionChime({
+    required String taskTitle,
+    bool playSound = true,
+  }) async {
     focusChimeCalls++;
+    lastCompletionChimePlaySound = playSound;
+  }
+
+  @override
+  Future<NotificationScheduleResult> scheduleTestAlarmInSeconds({
+    int seconds = 5,
+    bool requestPermission = true,
+  }) async {
+    testAlarmCalls++;
+    lastTestAlarmSeconds = seconds;
+    return const NotificationScheduleResult(
+      scheduled: true,
+      usedExactAlarm: true,
+    );
   }
 
   @override
@@ -446,6 +468,24 @@ class _QaNotificationService extends NotificationService {
   Future<void> cancelDailyStreakReminder() async {
     dailyStreakCancelCalls++;
   }
+}
+
+class _QaSoundEffectsService extends SoundEffectsService {
+  int taskDoneCalls = 0;
+  int focusCompleteCalls = 0;
+
+  @override
+  Future<void> playTaskDone({bool enabled = true}) async {
+    if (enabled) taskDoneCalls++;
+  }
+
+  @override
+  Future<void> playFocusComplete({bool enabled = true}) async {
+    if (enabled) focusCompleteCalls++;
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
 
 class _QaAmbientAudioService extends AmbientAudioService {
@@ -932,6 +972,7 @@ void main() {
       final lock = _QaLockService();
       final notif = _QaNotificationService();
       final audio = _QaAmbientAudioService();
+      final sfx = _QaSoundEffectsService();
 
       var fakeNow = DateTime(2026, 12, 24, 10, 0, 0);
       CompletionFeedback? completedResult;
@@ -943,6 +984,7 @@ void main() {
             focusShieldLockServiceProvider.overrideWithValue(lock),
             notificationServiceProvider.overrideWithValue(notif),
             ambientAudioServiceProvider.overrideWithValue(audio),
+            soundEffectsServiceProvider.overrideWithValue(sfx),
           ],
           child: MaterialApp(
             home: Builder(
@@ -1078,7 +1120,9 @@ void main() {
       expect(find.text('Start Natural'), findsOneWidget);
       expect(completedResult, isNotNull);
       expect(completedResult!.xpEarned, greaterThan(0));
+      expect(sfx.focusCompleteCalls, 1);
       expect(notif.focusChimeCalls, 1);
+      expect(notif.lastCompletionChimePlaySound, isFalse);
       expect(audio.stopCalls, greaterThanOrEqualTo(1));
       expect(lock.stopCalls, greaterThanOrEqualTo(1));
 
@@ -1680,7 +1724,7 @@ void main() {
       expect(notif.lastStreakCompletedToday, isTrue);
 
       // Toggling daily streak reminder Switch OFF cancels notification cleanly
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(notif.lastStreakEnabled, isFalse);
       expect(notif.dailyStreakCancelCalls, greaterThanOrEqualTo(1));
@@ -3182,6 +3226,195 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SplashScreen), findsNothing);
       expect(find.byType(MainShellScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 24. Foreground Chimes, _v3 Channels, Settings Sound Tester & 10m Minimum
+  // =========================================================================
+  testWidgets(
+    'QA 24: Foreground chimes fire on To-Do, Practice & 00:00 Focus Shield (no double-ring), _v3 channels active, Settings sound tester works, and 10m timer minimum untouched',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+
+      // 1. Verify _v3 channel IDs & bare raw sound resource names (no .ogg, no @raw/)
+      expect(NotificationService.focusChannelId, 'focuspath_focus_timer_v3');
+      expect(NotificationService.reminderChannelId, 'focuspath_task_reminders_v3');
+      expect(NotificationService.partnerChannelId, 'focuspath_partner_alerts_v3');
+      expect(NotificationService.focusCompleteSoundResource, 'focus_complete_chime');
+      expect(NotificationService.taskReminderSoundResource, 'task_reminder_bell');
+      expect(SoundEffectsService.taskDoneAsset, 'assets/audio/task_done_ding.ogg');
+      expect(
+        SoundEffectsService.focusCompleteAsset,
+        'assets/audio/focus_complete_chime.ogg',
+      );
+
+      final storage = _QaTokenStorage();
+      final notif = _QaNotificationService();
+      final sfx = _QaSoundEffectsService();
+
+      // 2. To-Do completion plays foreground task_done_ding immediately
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            soundEffectsServiceProvider.overrideWithValue(sfx),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const Scaffold(body: TodosScreen()),
+          ),
+        ),
+      );
+      var container = ProviderScope.containerOf(
+        tester.element(find.byType(TodosScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).createTodo(
+            title: 'Chime Task',
+          );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(
+        tester,
+        find.bySemanticsLabel('Complete task Chime Task'),
+      );
+      await tester.tap(find.bySemanticsLabel('Complete task Chime Task'));
+      await tester.pumpAndSettle();
+      expect(sfx.taskDoneCalls, 1);
+
+      // 3. Practice completion plays foreground task_done_ding immediately
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            soundEffectsServiceProvider.overrideWithValue(sfx),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const Scaffold(body: PracticeScreen()),
+          ),
+        ),
+      );
+      container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticeScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).createPractice(
+            title: 'Chime Practice',
+          );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Chime Practice'));
+      final practiceCard = find
+          .ancestor(
+            of: find.text('Chime Practice'),
+            matching: find.byType(Container),
+          )
+          .first;
+      final markBtn = find.descendant(
+        of: practiceCard,
+        matching: find.text('Mark completed'),
+      );
+      await _scrollTo(tester, markBtn);
+      await tester.tap(markBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(sfx.taskDoneCalls, 2);
+      await tester.tap(find.text('Keep going'));
+      await tester.pumpAndSettle();
+
+      // 4. Natural 00:00 Focus Shield completion plays foreground focus_complete_chime
+      //    AND silences duplicate notification sound (playSound: false)
+      var fakeNow = DateTime(2026, 12, 24, 10, 0, 0);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+            soundEffectsServiceProvider.overrideWithValue(sfx),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: FocusShieldScreen(
+              taskTitle: 'Natural 00:00 Block',
+              durationMinutes: 10,
+              nowProvider: () => fakeNow,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      fakeNow = fakeNow.add(const Duration(minutes: 10, seconds: 1));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+
+      expect(sfx.focusCompleteCalls, 1);
+      expect(notif.focusChimeCalls, 1);
+      expect(notif.lastCompletionChimePlaySound, isFalse);
+
+      // 5. Settings Sound Tester buttons + Sound Effects switch work cleanly
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            soundEffectsServiceProvider.overrideWithValue(sfx),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Test Completion Chime'));
+      await tester.tap(find.text('Test Completion Chime'));
+      await tester.pumpAndSettle();
+      expect(sfx.focusCompleteCalls, 2);
+
+      await _scrollTo(tester, find.text('Test Alarm Notification (5s)'));
+      await tester.tap(find.text('Test Alarm Notification (5s)'));
+      await tester.pumpAndSettle();
+      expect(notif.testAlarmCalls, 1);
+      expect(notif.lastTestAlarmSeconds, 5);
+
+      // 6. Confirm DailyPlanScreen Focus Timer 10-minute minimum remains UNTOUCHED
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider.overrideWithValue(notif),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const DailyPlanScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Countdown'));
+      await tester.tap(find.text('25 minutes').first);
+      await tester.pumpAndSettle();
+      expect(find.text('10 minutes'), findsWidgets);
+      expect(find.text('1 minute'), findsNothing);
+      expect(find.text('5 minutes'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

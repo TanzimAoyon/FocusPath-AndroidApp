@@ -302,6 +302,14 @@ void main() {
                 .overrideWithValue(const _NoopLockService()),
             ambientAudioServiceProvider
                 .overrideWithValue(_NoopAmbientAudioService()),
+            homeWidgetSyncServiceProvider.overrideWithValue(
+              HomeWidgetSyncService(
+                saveData: (_, _) async => true,
+                updateProvider: (_) async => true,
+                getInitialUri: () async => null,
+                widgetClickStream: const Stream<Uri?>.empty(),
+              ),
+            ),
           ],
           child: const FocusPathApp(useGoogleFonts: false, showSplash: true),
         ),
@@ -343,6 +351,8 @@ void main() {
       final widgetSync = HomeWidgetSyncService(
         saveData: (_, _) async => throw PlatformException(code: 'LAUNCHER_BUSY'),
         updateProvider: (_) async => false,
+        getInitialUri: () async => null,
+        widgetClickStream: const Stream<Uri?>.empty(),
       );
 
       await tester.pumpWidget(
