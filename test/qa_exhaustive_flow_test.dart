@@ -47,6 +47,7 @@ import 'package:focuspath_android_app/features/roadmap/presentation/roadmap_scre
 import 'package:focuspath_android_app/features/roadmap/presentation/stage_lesson_screen.dart';
 import 'package:focuspath_android_app/features/settings/presentation/settings_screen.dart';
 import 'package:focuspath_android_app/features/shell/presentation/main_shell_screen.dart';
+import 'package:focuspath_android_app/features/splash/presentation/splash_screen.dart';
 import 'package:focuspath_android_app/features/state/data/app_state_repository.dart';
 import 'package:focuspath_android_app/features/state/domain/app_state_model.dart';
 import 'package:focuspath_android_app/features/state/domain/partner_models.dart';
@@ -567,13 +568,19 @@ void main() {
             focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
             ambientAudioServiceProvider.overrideWithValue(_QaAmbientAudioService()),
           ],
-          child: const FocusPathApp(),
+          child: const FocusPathApp(useGoogleFonts: false, showSplash: false),
         ),
       );
       await tester.pumpAndSettle();
 
+      // Verify minimalist AuthScreen: logo, short tagline, 2 fields only, Log In CTA, simple toggle
+      expect(find.text('Focus deeply. Grow steadily.'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.text('Continue as guest'), findsNothing);
+      expect(find.textContaining('YOUR PERSONAL FOCUS JOURNEY'), findsNothing);
+
       // Empty login submit triggers validation
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
       await tester.pump();
       expect(find.text('Enter a valid email address.'), findsOneWidget);
       expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
@@ -581,26 +588,28 @@ void main() {
       // Invalid credentials show clean API error
       await tester.enterText(find.byType(TextFormField).at(0), 'qa@focuspath.app');
       await tester.enterText(find.byType(TextFormField).at(1), 'wrongpass');
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
       await tester.pumpAndSettle();
       expect(find.text('Invalid email or password.'), findsOneWidget);
 
-      // Switch to Sign Up & verify empty name validation
-      await tester.ensureVisible(find.text('Create an account'));
-      await tester.tap(find.text('Create an account'));
+      // Switch to Sign Up via simple bottom toggle -> stays clean with Email + Password only
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'Sign Up'));
+      await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create account'));
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.widgetWithText(ElevatedButton, 'Sign Up'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Up'));
       await tester.pump();
-      expect(find.text('Enter your display name.'), findsOneWidget);
+      expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
 
-      // Sign in cleanly as authenticated user, load partners, then sign out
-      await tester.ensureVisible(find.widgetWithText(TextButton, 'Sign in'));
-      await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
+      // Switch back to Log In, sign in cleanly, load partners, then sign out
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'Log In'));
+      await tester.tap(find.widgetWithText(TextButton, 'Log In'));
       await tester.pumpAndSettle();
       authRepo.failLogin = false;
       await tester.enterText(find.byType(TextFormField).at(0), 'qa@focuspath.app');
       await tester.enterText(find.byType(TextFormField).at(1), 'goodpass123');
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
       await tester.pumpAndSettle();
 
       final container = ProviderScope.containerOf(
@@ -617,8 +626,7 @@ void main() {
       expect(container.read(partnerControllerProvider).overview.incoming, isEmpty);
 
       // Enter Guest Mode & verify zero Mentor Mode anywhere
-      await tester.ensureVisible(find.text('Continue as guest'));
-      await tester.tap(find.text('Continue as guest'));
+      await container.read(authControllerProvider.notifier).continueAsGuest();
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Mentor'), findsNothing);
@@ -649,13 +657,15 @@ void main() {
               focusShieldLockServiceProvider.overrideWithValue(lock),
               ambientAudioServiceProvider.overrideWithValue(audio),
             ],
-            child: const FocusPathApp(),
+            child: const FocusPathApp(useGoogleFonts: false, showSplash: false),
           ),
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Continue as guest'));
-        await tester.tap(find.text('Continue as guest'));
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(FocusPathApp)),
+        );
+        await container.read(authControllerProvider.notifier).continueAsGuest();
         await tester.pumpAndSettle();
 
         // Visit all 5 bottom tabs
@@ -1528,13 +1538,15 @@ void main() {
             ambientAudioServiceProvider
                 .overrideWithValue(_QaAmbientAudioService()),
           ],
-          child: const FocusPathApp(useGoogleFonts: false),
+          child: const FocusPathApp(useGoogleFonts: false, showSplash: false),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Continue as guest'));
-      await tester.tap(find.text('Continue as guest'));
+      final appContainer = ProviderScope.containerOf(
+        tester.element(find.byType(FocusPathApp)),
+      );
+      await appContainer.read(authControllerProvider.notifier).continueAsGuest();
       await tester.pumpAndSettle();
 
       // Open Settings from Navigation Drawer
@@ -3045,4 +3057,99 @@ void main() {
       },
     );
   }
+
+  // =========================================================================
+  // 23. Custom Animated SplashScreen Choreography & Auto-Routing
+  // =========================================================================
+  testWidgets(
+    'QA 23: Animated SplashScreen plays box->arrow->FocusPath + By ReverieSoft and auto-routes to Login or Home',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+
+      // 1. Unauthenticated launch -> plays SplashScreen (~1.9s) then routes to minimalist Login screen
+      final unauthStorage = _QaTokenStorage();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(unauthStorage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+          ],
+          child: const FocusPathApp(useGoogleFonts: false, showSplash: true),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('splash_green_square')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('splash_arrow_icon')),
+        findsOneWidget,
+      );
+      expect(find.text('FocusPath'), findsOneWidget);
+      expect(find.text('By ReverieSoft'), findsOneWidget);
+
+      // Still on splash midway (~900ms)
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.byType(SplashScreen), findsOneWidget);
+
+      // Complete 1.9s animation + switcher fade -> automatically lands on minimalist AuthScreen
+      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pumpAndSettle();
+      expect(find.byType(SplashScreen), findsNothing);
+      expect(find.text('Focus deeply. Grow steadily.'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Log In'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 2. Active Supabase/auth session -> plays SplashScreen then routes directly to MainShellScreen (Home)
+      final authStorage = _QaTokenStorage();
+      await authStorage.saveAccount(
+        const AuthAccount(
+          userId: 'user-active-1',
+          name: 'Active User',
+          email: 'active@focuspath.app',
+          username: 'activeuser',
+          accessToken: 'valid-token',
+          refreshToken: 'valid-refresh',
+          isGuest: false,
+        ),
+      );
+      final stateRepo = _QaAppStateRepository(authStorage)
+        ..remoteState = FocusPathAppState.empty(
+          name: 'Active User',
+          email: 'active@focuspath.app',
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(authStorage),
+            appStateRepositoryProvider.overrideWithValue(stateRepo),
+            partnerRepositoryProvider
+                .overrideWithValue(_QaPartnerRepository(authStorage)),
+            aiRepositoryProvider
+                .overrideWithValue(_QaAiRepository(authStorage)),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider.overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const FocusPathApp(useGoogleFonts: false, showSplash: true),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.text('By ReverieSoft'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 2000));
+      await tester.pumpAndSettle();
+      expect(find.byType(SplashScreen), findsNothing);
+      expect(find.byType(MainShellScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

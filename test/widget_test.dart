@@ -316,15 +316,17 @@ void main() {
             secureTokenStorageProvider.overrideWithValue(tokenStorage),
             aiRepositoryProvider.overrideWithValue(fakeAi),
           ],
-          child: const FocusPathApp(useGoogleFonts: false),
+          child: const FocusPathApp(useGoogleFonts: false, showSplash: false),
         ),
       );
 
       await tester.pumpAndSettle();
 
       // Enter Guest Mode
-      await tester.ensureVisible(find.text('Continue as guest'));
-      await tester.tap(find.text('Continue as guest'));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FocusPathApp)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
       await tester.pumpAndSettle();
 
       expect(find.text('420 XP'), findsOneWidget);
