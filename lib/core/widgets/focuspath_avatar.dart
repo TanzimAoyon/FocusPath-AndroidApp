@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/focuspath_colors.dart';
+import 'custom_avatar_model.dart';
+import 'custom_avatar_painter.dart';
 
 enum AvatarCategory {
   animals('Animals & Nature', Icons.pets_rounded),
   characters('Wizards & Characters', Icons.auto_awesome_rounded),
-  badges('Focus Badges', Icons.verified_outlined);
+  badges('Focus Badges', Icons.verified_outlined),
+  custom('Create Custom Avatar', Icons.brush_outlined);
 
   const AvatarCategory(this.label, this.icon);
 
@@ -58,10 +61,12 @@ class FocusPathAvatar extends StatelessWidget {
   const FocusPathAvatar({
     super.key,
     required this.avatarKey,
+    this.customAvatar,
     this.size = 56,
   });
 
   final String avatarKey;
+  final CustomAvatarConfig? customAvatar;
   final double size;
 
   /// Exact 14 avatars from FocusPath web (`Frontend/index.html` `#avatarOptions`)
@@ -321,6 +326,33 @@ class FocusPathAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.fp;
+    if (customAvatar != null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: fp.isDark ? FocusPathColors.darkCardSurface : Colors.white,
+            width: 2.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: fp.border,
+              spreadRadius: 1.5,
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: CustomAvatarRenderer(
+          config: customAvatar!,
+          size: size - 5,
+        ),
+      );
+    }
+
     final vectorIcon = resolveVectorIcon(avatarKey);
     final characterValue = normalizeForStorage(avatarKey);
 
@@ -329,18 +361,26 @@ class FocusPathAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            FocusPathColors.weekDotActiveBg,
-            FocusPathColors.highlightAmberRing,
-          ],
+          colors: fp.isDark
+              ? const [
+                  FocusPathColors.darkPaleSage,
+                  FocusPathColors.darkStreakBg,
+                ]
+              : const [
+                  FocusPathColors.weekDotActiveBg,
+                  FocusPathColors.highlightAmberRing,
+                ],
         ),
-        border: Border.all(color: Colors.white, width: 2.5),
-        boxShadow: const [
+        border: Border.all(
+          color: fp.isDark ? FocusPathColors.darkCardSurface : Colors.white,
+          width: 2.5,
+        ),
+        boxShadow: [
           BoxShadow(
-            color: FocusPathColors.borderLine,
+            color: fp.border,
             spreadRadius: 1.5,
             blurRadius: 0,
           ),
@@ -351,7 +391,9 @@ class FocusPathAvatar extends StatelessWidget {
           ? Icon(
               vectorIcon,
               size: size * 0.48,
-              color: FocusPathColors.deepForestGreen,
+              color: fp.isDark
+                  ? FocusPathColors.darkAccentGreen
+                  : FocusPathColors.deepForestGreen,
             )
           : Text(
               characterValue,
@@ -366,16 +408,21 @@ class FocusPathAvatar extends StatelessWidget {
 }
 
 /// Categorized Profile avatar picker displayed in a tidy grid inside FocusPath's
-/// styled circular frames (Animals & Nature, Wizards & Characters, Focus Badges).
+/// styled circular frames (Animals & Nature, Wizards & Characters, Focus Badges,
+/// and the interactive Create Custom Avatar editor).
 class FocusPathAvatarPicker extends StatefulWidget {
   const FocusPathAvatarPicker({
     super.key,
     required this.selectedAvatar,
     required this.onSelected,
+    this.customAvatar,
+    this.onCustomAvatarChanged,
   });
 
   final String selectedAvatar;
   final ValueChanged<String> onSelected;
+  final CustomAvatarConfig? customAvatar;
+  final ValueChanged<CustomAvatarConfig?>? onCustomAvatarChanged;
 
   @override
   State<FocusPathAvatarPicker> createState() => _FocusPathAvatarPickerState();
@@ -387,14 +434,16 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
   @override
   void initState() {
     super.initState();
-    _activeCategory =
-        FocusPathAvatar.resolveChoice(widget.selectedAvatar)?.category ??
-            AvatarCategory.animals;
+    _activeCategory = widget.customAvatar != null
+        ? AvatarCategory.custom
+        : (FocusPathAvatar.resolveChoice(widget.selectedAvatar)?.category ??
+            AvatarCategory.animals);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fp = context.fp;
     final items = FocusPathAvatar.choicesForCategory(_activeCategory);
 
     return Column(
@@ -413,7 +462,15 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
           children: [
             for (final category in AvatarCategory.values)
               InkWell(
-                onTap: () => setState(() => _activeCategory = category),
+                onTap: () {
+                  setState(() => _activeCategory = category);
+                  if (category == AvatarCategory.custom &&
+                      widget.customAvatar == null) {
+                    widget.onCustomAvatarChanged?.call(
+                      const CustomAvatarConfig(),
+                    );
+                  }
+                },
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -421,14 +478,12 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: _activeCategory == category
-                        ? FocusPathColors.paleSage
-                        : FocusPathColors.cardSurface,
+                    color: _activeCategory == category ? fp.paleSage : fp.card,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: _activeCategory == category
                           ? FocusPathColors.freshLeafGreen
-                          : FocusPathColors.borderLine,
+                          : fp.border,
                     ),
                   ),
                   child: Row(
@@ -438,8 +493,8 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
                         category.icon,
                         size: 15,
                         color: _activeCategory == category
-                            ? FocusPathColors.webDeepGreen
-                            : FocusPathColors.mutedInk,
+                            ? fp.accentGreen
+                            : fp.mutedInk,
                       ),
                       const SizedBox(width: 5),
                       Text(
@@ -448,8 +503,8 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
                           fontSize: 11.5,
                           letterSpacing: 0.1,
                           color: _activeCategory == category
-                              ? FocusPathColors.webDeepGreen
-                              : FocusPathColors.ink,
+                              ? fp.accentGreen
+                              : fp.ink,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -460,98 +515,109 @@ class _FocusPathAvatarPickerState extends State<FocusPathAvatarPicker> {
           ],
         ),
         const SizedBox(height: 12),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: FocusPathColors.readonlySurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: FocusPathColors.borderLine),
-          ),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: items.length,
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 64,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 0.86,
+        if (_activeCategory == AvatarCategory.custom)
+          CustomAvatarEditor(
+            initialConfig: widget.customAvatar ?? const CustomAvatarConfig(),
+            onChanged: (config) => widget.onCustomAvatarChanged?.call(config),
+          )
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: fp.readonlySurface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: fp.border),
             ),
-            itemBuilder: (context, index) {
-              final choice = items[index];
-              final isSelected = choice.matches(widget.selectedAvatar);
-              return Semantics(
-                button: true,
-                selected: isSelected,
-                label: '${choice.label} avatar',
-                child: InkWell(
-                  onTap: () => widget.onSelected(choice.value),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: isSelected
-                              ? const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    FocusPathColors.weekDotActiveBg,
-                                    FocusPathColors.highlightAmberRing,
-                                  ],
+            child: GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: items.length,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 64,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 0.86,
+              ),
+              itemBuilder: (context, index) {
+                final choice = items[index];
+                final isSelected = widget.customAvatar == null &&
+                    choice.matches(widget.selectedAvatar);
+                return Semantics(
+                  button: true,
+                  selected: isSelected,
+                  label: '${choice.label} avatar',
+                  child: InkWell(
+                    onTap: () {
+                      widget.onCustomAvatarChanged?.call(null);
+                      widget.onSelected(choice.value);
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: isSelected
+                                ? LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: fp.isDark
+                                        ? const [
+                                            FocusPathColors.darkPaleSage,
+                                            FocusPathColors.darkStreakBg,
+                                          ]
+                                        : const [
+                                            FocusPathColors.weekDotActiveBg,
+                                            FocusPathColors.highlightAmberRing,
+                                          ],
+                                  )
+                                : null,
+                            color: isSelected ? null : fp.card,
+                            border: Border.all(
+                              color: isSelected
+                                  ? FocusPathColors.freshLeafGreen
+                                  : fp.border,
+                              width: isSelected ? 2.2 : 1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: choice.isVectorBadge
+                              ? Icon(
+                                  choice.icon,
+                                  size: 21,
+                                  color: fp.accentGreen,
                                 )
-                              : null,
-                          color: isSelected
-                              ? null
-                              : FocusPathColors.cardSurface,
-                          border: Border.all(
-                            color: isSelected
-                                ? FocusPathColors.freshLeafGreen
-                                : FocusPathColors.borderLine,
-                            width: isSelected ? 2.2 : 1,
+                              : Text(
+                                  choice.value,
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    height: 1.05,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          choice.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 10,
+                            fontWeight:
+                                isSelected ? FontWeight.w800 : FontWeight.w600,
+                            color: isSelected ? fp.accentGreen : fp.mutedInk,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: choice.isVectorBadge
-                            ? Icon(
-                                choice.icon,
-                                size: 21,
-                                color: FocusPathColors.webDeepGreen,
-                              )
-                            : Text(
-                                choice.value,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  height: 1.05,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        choice.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 10,
-                          fontWeight:
-                              isSelected ? FontWeight.w800 : FontWeight.w600,
-                          color: isSelected
-                              ? FocusPathColors.webDeepGreen
-                              : FocusPathColors.mutedInk,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
       ],
     );
   }

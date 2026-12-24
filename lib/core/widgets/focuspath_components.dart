@@ -293,29 +293,31 @@ class FocusPathProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clamped = value.clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(30),
-      child: Container(
-        height: height,
-        width: double.infinity,
-        color: context.fp.progressTrack,
-        alignment: Alignment.centerLeft,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: clamped),
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          builder: (context, animatedValue, _) {
-            return FractionallySizedBox(
-              widthFactor: animatedValue,
-              child: Container(
-                height: height,
-                decoration: BoxDecoration(
-                  color: fillColor,
-                  borderRadius: BorderRadius.circular(30),
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          height: height,
+          width: double.infinity,
+          color: context.fp.progressTrack,
+          alignment: Alignment.centerLeft,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: clamped),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            builder: (context, animatedValue, _) {
+              return FractionallySizedBox(
+                widthFactor: animatedValue,
+                child: Container(
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: fillColor,
+                    borderRadius: BorderRadius.circular(30),
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/app_settings_controller.dart';
 import '../../../core/theme/focuspath_colors.dart';
+import '../../../core/widgets/custom_avatar_model.dart';
 import '../../../core/widgets/focuspath_avatar.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -29,6 +30,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _handleController = TextEditingController();
   final _bioController = TextEditingController();
   String _selectedAvatar = '🦊';
+  CustomAvatarConfig? _selectedCustomAvatar;
   int _selectedTargetMinutes = 25;
 
   @override
@@ -42,6 +44,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _handleController.text = appState.profile.handle;
     _bioController.text = appState.profile.bio;
     _selectedAvatar = appState.profile.avatar;
+    _selectedCustomAvatar = appState.profile.customAvatar;
     _selectedTargetMinutes = appState.minutesTarget;
     setState(() => _editingProfile = true);
   }
@@ -51,6 +54,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           handle: _handleController.text,
           bio: _bioController.text,
           avatar: _selectedAvatar,
+          customAvatar: _selectedCustomAvatar,
+          clearCustomAvatar: _selectedCustomAvatar == null,
           minutesTarget: _selectedTargetMinutes,
         );
     if (!mounted) return;
@@ -135,6 +140,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     FocusPathAvatar(
                       avatarKey:
                           _editingProfile ? _selectedAvatar : profile.avatar,
+                      customAvatar: _editingProfile
+                          ? _selectedCustomAvatar
+                          : profile.customAvatar,
                       size: 68,
                     ),
                     const SizedBox(width: 14),
@@ -245,11 +253,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   const SizedBox(height: 14),
                   FocusPathAvatarPicker(
                     selectedAvatar: _selectedAvatar,
-                    onSelected: (value) =>
-                        setState(() => _selectedAvatar = value),
+                    customAvatar: _selectedCustomAvatar,
+                    onSelected: (value) => setState(() {
+                      _selectedAvatar = value;
+                      _selectedCustomAvatar = null;
+                    }),
+                    onCustomAvatarChanged: (config) =>
+                        setState(() => _selectedCustomAvatar = config),
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       FocusPathButton(
                         label: 'Save profile',
@@ -257,7 +272,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         compact: true,
                         onPressed: _saveProfile,
                       ),
-                      const SizedBox(width: 8),
                       FocusPathButton(
                         label: 'Cancel',
                         variant: FocusPathButtonVariant.ghost,

@@ -92,8 +92,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(authControllerProvider);
-    final appState = session.appState;
+    final (isSyncingState, streak, xp) = ref.watch(
+      authControllerProvider.select(
+        (s) => (s.isSyncingState, s.appState.streak, s.appState.xp),
+      ),
+    );
 
     final tabs = <Widget>[
       HomeScreen(
@@ -115,7 +118,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         titleSpacing: 4,
         title: const FocusPathBrandMark(size: 32),
         actions: [
-          if (session.isSyncingState)
+          if (isSyncingState)
             const Padding(
               padding: EdgeInsets.only(right: 6),
               child: SizedBox(
@@ -130,8 +133,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TopStatusPills(
-              streak: appState.streak,
-              xp: appState.xp,
+              streak: streak,
+              xp: xp,
             ),
           ),
         ],
@@ -161,7 +164,13 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       ),
       body: IndexedStack(
         index: _selectedIndex,
-        children: tabs,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            TickerMode(
+              enabled: _selectedIndex == i,
+              child: tabs[i],
+            ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

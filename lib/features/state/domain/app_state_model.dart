@@ -1,3 +1,5 @@
+import '../../../core/widgets/custom_avatar_model.dart';
+
 /// Unified FocusPath application state synced with `GET /api/state` and `PUT /api/state`.
 ///
 /// Preserves the exact JSON shape expected by FocusPath's `save_app_state(p_data)`
@@ -39,6 +41,7 @@ class UserProfileState {
     this.email = '',
     this.bio = '',
     this.avatar = '🦊',
+    this.customAvatar,
   });
 
   factory UserProfileState.fromJson(Map<String, dynamic> json) {
@@ -48,6 +51,7 @@ class UserProfileState {
       email: (json['email'] ?? '').toString(),
       bio: (json['bio'] ?? '').toString(),
       avatar: (json['avatar'] ?? '🦊').toString(),
+      customAvatar: CustomAvatarConfig.tryFromJson(json['customAvatar']),
     );
   }
 
@@ -56,6 +60,7 @@ class UserProfileState {
   final String email;
   final String bio;
   final String avatar;
+  final CustomAvatarConfig? customAvatar;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -63,6 +68,7 @@ class UserProfileState {
         'email': email,
         'bio': bio,
         'avatar': avatar,
+        if (customAvatar != null) 'customAvatar': customAvatar!.toJson(),
       };
 
   UserProfileState copyWith({
@@ -71,6 +77,8 @@ class UserProfileState {
     String? email,
     String? bio,
     String? avatar,
+    CustomAvatarConfig? customAvatar,
+    bool clearCustomAvatar = false,
   }) {
     return UserProfileState(
       name: name ?? this.name,
@@ -78,6 +86,8 @@ class UserProfileState {
       email: email ?? this.email,
       bio: bio ?? this.bio,
       avatar: avatar ?? this.avatar,
+      customAvatar:
+          clearCustomAvatar ? null : (customAvatar ?? this.customAvatar),
     );
   }
 }
@@ -359,6 +369,8 @@ class SharedPartnerInfo {
     required this.id,
     required this.name,
     required this.username,
+    this.avatar = '🦊',
+    this.customAvatar,
   });
 
   factory SharedPartnerInfo.fromJson(Map<String, dynamic> json) {
@@ -366,17 +378,23 @@ class SharedPartnerInfo {
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? 'Study partner').toString(),
       username: (json['username'] ?? '').toString(),
+      avatar: (json['avatar'] ?? '🦊').toString(),
+      customAvatar: CustomAvatarConfig.tryFromJson(json['customAvatar']),
     );
   }
 
   final String id;
   final String name;
   final String username;
+  final String avatar;
+  final CustomAvatarConfig? customAvatar;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'username': username,
+        'avatar': avatar,
+        if (customAvatar != null) 'customAvatar': customAvatar!.toJson(),
       };
 }
 

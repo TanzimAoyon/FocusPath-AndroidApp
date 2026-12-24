@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/focuspath_colors.dart';
+import '../../../core/widgets/focus_celebration_sheet.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../focus_shield/presentation/focus_shield_screen.dart';
@@ -141,15 +142,13 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         .togglePractice(id, done);
     if (!mounted) return;
     if (done && feedback != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            feedback.xpEarned > 0
-                ? 'Practice complete! +${feedback.xpEarned} XP earned.'
-                : 'Practice marked completed.',
-          ),
-        ),
+      await showMascotCelebrationOverlay(
+        context,
+        sessionLabel: 'Practice complete',
+        xpEarned: feedback.xpEarned,
+        taskTitle: (item['title'] ?? '').toString(),
       );
+      if (!mounted) return;
       if (feedback.unlockedStage != null) {
         await showStageUnlockedDialog(context, feedback.unlockedStage!);
       }

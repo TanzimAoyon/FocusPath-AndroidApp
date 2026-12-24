@@ -11,6 +11,7 @@ import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/secure_token_storage.dart';
+import '../../../core/widgets/custom_avatar_model.dart';
 import '../../../core/widgets/focuspath_avatar.dart';
 import '../../goals/data/ai_repository.dart';
 import '../../partners/data/partner_repository.dart';
@@ -1411,16 +1412,21 @@ class AuthController extends Notifier<AuthSessionState> {
     String? handle,
     String? bio,
     String? avatar,
+    CustomAvatarConfig? customAvatar,
+    bool clearCustomAvatar = false,
     int? minutesTarget,
   }) async {
     final cleanedHandle = handle?.trim().replaceFirst(RegExp(r'^@+'), '');
+    // Always retain a valid web-safe preset symbol in `avatar` so FocusPath Web never breaks.
     final normalizedAvatar = avatar != null
         ? FocusPathAvatar.normalizeForStorage(avatar)
-        : state.appState.profile.avatar;
+        : FocusPathAvatar.normalizeForStorage(state.appState.profile.avatar);
     final nextProfile = state.appState.profile.copyWith(
       handle: cleanedHandle ?? state.appState.profile.handle,
       bio: bio?.trim() ?? state.appState.profile.bio,
       avatar: normalizedAvatar,
+      customAvatar: customAvatar,
+      clearCustomAvatar: clearCustomAvatar,
     );
 
     final nextAccount = (cleanedHandle != null && state.account != null)
@@ -1473,6 +1479,7 @@ class AuthController extends Notifier<AuthSessionState> {
             : (p.senderUsername.isNotEmpty
                 ? p.senderUsername
                 : p.partner.username),
+        avatar: FocusPathAvatar.normalizeForStorage(p.partner.avatar),
       );
 
       if (idx == -1) {

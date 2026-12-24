@@ -207,9 +207,11 @@ class _RoadmapStageRow extends StatelessWidget {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: CustomPaint(
-                          size: const Size(4, double.infinity),
-                          painter: _DottedLinePainter(),
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: const Size(4, double.infinity),
+                            painter: _DottedLinePainter(),
+                          ),
                         ),
                       ),
                     ),
@@ -220,7 +222,7 @@ class _RoadmapStageRow extends StatelessWidget {
             Expanded(
               child: Material(
                 color: isCurrent && isUnlocked
-                    ? const Color(0xFFF4FAEF)
+                    ? context.fp.paleSage
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(15),
                 child: InkWell(

@@ -11,6 +11,7 @@ import '../../roadmap/presentation/stage_lesson_screen.dart';
 import '../../roadmap/presentation/widgets/roadmap_timeline.dart';
 import '../../state/domain/app_state_model.dart';
 import '../../state/domain/partner_models.dart';
+import 'widgets/shared_goal_buddy_banner.dart';
 
 /// Home dashboard mirroring `#view-home` in `Frontend/index.html` and `Frontend/style.css`.
 class HomeScreen extends ConsumerWidget {
@@ -45,7 +46,9 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authControllerProvider);
-    final partnerState = ref.watch(partnerControllerProvider);
+    final incomingInvites = ref.watch(
+      partnerControllerProvider.select((p) => p.overview.incoming),
+    );
     final appState = session.appState;
     final activeGoal = appState.activeGoal;
     final completed = appState.activeCompletedStages;
@@ -84,16 +87,15 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
           ],
-          if (!session.isGuest &&
-              partnerState.overview.incoming.isNotEmpty) ...[
+          if (!session.isGuest && incomingInvites.isNotEmpty) ...[
             _PendingPartnerInviteBanner(
-              invite: partnerState.overview.incoming.first,
-              extraCount: partnerState.overview.incoming.length - 1,
+              invite: incomingInvites.first,
+              extraCount: incomingInvites.length - 1,
               onAccept: () async {
                 final err = await ref
                     .read(partnerControllerProvider.notifier)
                     .respondToInvite(
-                      invitationId: partnerState.overview.incoming.first.id,
+                      invitationId: incomingInvites.first.id,
                       status: 'accepted',
                     );
                 if (!context.mounted) return;
@@ -109,7 +111,7 @@ class HomeScreen extends ConsumerWidget {
                 final err = await ref
                     .read(partnerControllerProvider.notifier)
                     .respondToInvite(
-                      invitationId: partnerState.overview.incoming.first.id,
+                      invitationId: incomingInvites.first.id,
                       status: 'declined',
                     );
                 if (!context.mounted) return;
@@ -118,6 +120,14 @@ class HomeScreen extends ConsumerWidget {
                 );
               },
               onViewAll: () => onNavigateToTab(1),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (activeGoal != null && activeGoal.isSharedGoal) ...[
+            SharedGoalBuddyBanner(
+              goal: activeGoal,
+              userProfile: appState.profile,
+              onTap: () => onNavigateToTab(1),
             ),
             const SizedBox(height: 14),
           ],

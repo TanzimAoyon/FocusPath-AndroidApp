@@ -8,6 +8,7 @@ import '../../../core/services/focus_shield_lock_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/theme/focuspath_theme.dart';
+import '../../../core/widgets/focus_celebration_sheet.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../roadmap/domain/roadmap_stage.dart';
@@ -1022,12 +1023,14 @@ Future<void> launchFocusShield(
     return;
   }
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('Focus session complete! +${result.xpEarned} XP earned.'),
-    ),
+  await showMascotCelebrationOverlay(
+    context,
+    sessionLabel: 'Focus session complete',
+    xpEarned: result.xpEarned,
+    taskTitle: taskTitle,
   );
 
+  if (!context.mounted) return;
   if (result.unlockedStage != null) {
     await showStageUnlockedDialog(context, result.unlockedStage!);
   }

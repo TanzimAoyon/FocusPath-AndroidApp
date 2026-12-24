@@ -21,18 +21,20 @@ class ActivityBarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fp = context.fp;
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: CustomPaint(
-        painter: _ActivityBarChartPainter(
-          labels: labels,
-          values: values,
-          gridColor: fp.border,
-          labelColor: fp.subtleMuted,
-          barColor: fp.isDark
-              ? FocusPathColors.darkAccentGreen
-              : FocusPathColors.freshLeafGreen,
+    return RepaintBoundary(
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _ActivityBarChartPainter(
+            labels: labels,
+            values: values,
+            gridColor: fp.border,
+            labelColor: fp.subtleMuted,
+            barColor: fp.isDark
+                ? FocusPathColors.darkAccentGreen
+                : FocusPathColors.freshLeafGreen,
+          ),
         ),
       ),
     );

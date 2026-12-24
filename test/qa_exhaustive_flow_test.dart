@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,11 @@ import 'package:focuspath_android_app/core/services/app_settings_controller.dart
 import 'package:focuspath_android_app/core/services/focus_shield_lock_service.dart';
 import 'package:focuspath_android_app/core/services/notification_service.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
+import 'package:focuspath_android_app/core/theme/focuspath_theme.dart';
+import 'package:focuspath_android_app/core/widgets/custom_avatar_model.dart';
+import 'package:focuspath_android_app/core/widgets/custom_avatar_painter.dart';
+import 'package:focuspath_android_app/core/widgets/focus_celebration_sheet.dart';
+import 'package:focuspath_android_app/core/widgets/focus_mascot_widget.dart';
 import 'package:focuspath_android_app/core/widgets/focuspath_avatar.dart';
 import 'package:focuspath_android_app/features/auth/data/auth_repository.dart';
 import 'package:focuspath_android_app/features/auth/domain/auth_account.dart';
@@ -21,6 +28,8 @@ import 'package:focuspath_android_app/features/focus_shield/presentation/focus_s
 import 'package:focuspath_android_app/features/goals/data/ai_repository.dart';
 import 'package:focuspath_android_app/features/goals/presentation/goals_screen.dart';
 import 'package:focuspath_android_app/features/goals/presentation/widgets/milestone_action_sheet.dart';
+import 'package:focuspath_android_app/features/home/presentation/home_screen.dart';
+import 'package:focuspath_android_app/features/home/presentation/widgets/shared_goal_buddy_banner.dart';
 import 'package:focuspath_android_app/features/partners/data/partner_repository.dart';
 import 'package:focuspath_android_app/features/partners/presentation/partner_controller.dart';
 import 'package:focuspath_android_app/features/partners/presentation/widgets/partner_invite_sheet.dart';
@@ -1735,4 +1744,328 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  // =========================================================================
+  // 13. Chibi Dragonfly Mascot & Session Completion Celebrations
+  // =========================================================================
+  testWidgets(
+    'QA 13: Chibi dragonfly mascot supports 5 random gestures, reduced motion, and celebrates Practice & natural Focus 00:00 completions',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+
+      // Verify all 5 gestures have encouraging headlines & varied lines
+      expect(MascotGesture.values.length, 5);
+      final seeded = math.Random(42);
+      final pickedGestures = <MascotGesture>{};
+      for (var i = 0; i < 40; i++) {
+        final g = MascotGesture.pickRandom(seeded);
+        pickedGestures.add(g);
+        expect(g.headline.isNotEmpty, isTrue);
+        expect(g.pickLine(seeded).isNotEmpty, isTrue);
+      }
+      expect(pickedGestures.length, 5);
+
+      // Verify reduced-motion MediaQuery renders mascot cleanly without active ticker
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: FocusMascotWidget(
+                  size: 112,
+                  gesture: MascotGesture.doubleThumbsUp,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(FocusMascotWidget), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Verify Practice completion triggers chibi dragonfly celebration overlay
+      final storage = _QaTokenStorage();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+          ],
+          child: const MaterialApp(home: Scaffold(body: PracticeScreen())),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticeScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).createPractice(
+            title: 'Celebrate This Drill',
+            duration: 25,
+          );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Celebrate This Drill'));
+      final drillCard = find
+          .ancestor(
+            of: find.text('Celebrate This Drill'),
+            matching: find.byType(Container),
+          )
+          .first;
+      final markBtn = find.descendant(
+        of: drillCard,
+        matching: find.text('Mark completed'),
+      );
+      await _scrollTo(tester, markBtn);
+      await tester.tap(markBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('PRACTICE COMPLETE'), findsOneWidget);
+      expect(find.byType(FocusMascotWidget), findsOneWidget);
+      expect(find.text('Keep going'), findsOneWidget);
+
+      await tester.tap(find.text('Keep going'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('PRACTICE COMPLETE'), findsNothing);
+
+      // Verify celebration overlay renders cleanly in Dark Mode at 360x800
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FocusPathTheme.dark(useGoogleFonts: false),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showMascotCelebrationOverlay(
+                  context,
+                  sessionLabel: 'Focus session complete',
+                  xpEarned: 15,
+                  taskTitle: 'Deep Focus Block',
+                  forcedGesture: MascotGesture.victorySpinSalute,
+                ),
+                child: const Text('Show Celebration'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Show Celebration'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Mission accomplished!'), findsOneWidget);
+      expect(find.text('+15 XP earned'), findsOneWidget);
+      expect(find.byType(FocusMascotWidget), findsOneWidget);
+      await tester.tap(find.text('Keep going'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 14. Duolingo-Style Layered Vector Avatar Maker & Web-Safe Persistence
+  // =========================================================================
+  testWidgets(
+    'QA 14: Avatar Maker customizes, randomizes, persists customAvatar JSON while keeping web-safe fallback avatar',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+
+      // Unit check JSON serialization & clamping
+      const initial = CustomAvatarConfig(
+        skinToneIndex: 2,
+        faceShapeIndex: 1,
+        hairStyleIndex: 3,
+        hairColorIndex: 4,
+        eyeStyleIndex: 2,
+        accessoryIndex: 4,
+        outfitStyleIndex: 3,
+        outfitColorIndex: 1,
+        backgroundColorIndex: 5,
+      );
+      expect(CustomAvatarConfig.tryFromJson(initial.toJson()), initial);
+      final clamped = CustomAvatarConfig.tryFromJson({'skin': 999, 'acc': -5});
+      expect(clamped?.skinToneIndex, CustomAvatarConfig.skinTones.length - 1);
+      expect(clamped?.accessoryIndex, 0);
+
+      final storage = _QaTokenStorage();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.dark(useGoogleFonts: false),
+            home: const Scaffold(body: ProfileScreen()),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ProfileScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      // Open Edit profile -> switch to Create Custom Avatar tab
+      await tester.tap(find.text('Edit profile'));
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Create Custom Avatar'));
+      await tester.tap(find.text('Create Custom Avatar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Custom Avatar Maker'), findsOneWidget);
+      expect(find.byType(CustomAvatarEditor), findsOneWidget);
+
+      // Select Gear -> Wizard Hat, then Randomize
+      await _scrollTo(tester, find.text('Gear'));
+      await tester.tap(find.text('Gear'));
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, find.text('Wizard Hat'));
+      await tester.tap(find.text('Wizard Hat'));
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Randomize'));
+      await tester.tap(find.text('Randomize'));
+      await tester.pumpAndSettle();
+
+      // Save profile -> customAvatar persists AND profile.avatar remains web-safe preset
+      await _scrollTo(tester, find.text('Save profile'));
+      await tester.tap(find.text('Save profile'));
+      await tester.pumpAndSettle();
+
+      final savedProfile =
+          container.read(authControllerProvider).appState.profile;
+      expect(savedProfile.customAvatar, isNotNull);
+      expect(savedProfile.avatar.trim().isNotEmpty, isTrue);
+      final profileJson = container
+          .read(authControllerProvider)
+          .appState
+          .toJson()['profile'] as Map<String, dynamic>;
+      expect(profileJson['customAvatar'], isA<Map<String, dynamic>>());
+      expect(profileJson['avatar'], isA<String>());
+      final profileScroll = find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byType(CustomAvatarRenderer),
+        -250,
+        scrollable: profileScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomAvatarRenderer), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 15. Conditional Shared-Goal Buddy Pose on Home Screen (Light & Dark 360x800)
+  // =========================================================================
+  for (final isDark in const [false, true]) {
+    testWidgets(
+      'QA 15: Home Buddy Banner appears ONLY when active goal is a Shared Goal (${isDark ? "Dark" : "Light"} 360x800)',
+      (tester) async {
+        _setPhoneViewport(tester, const Size(360, 800));
+        final storage = _QaTokenStorage();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureTokenStorageProvider.overrideWithValue(storage),
+              partnerRepositoryProvider
+                  .overrideWithValue(_QaPartnerRepository(storage)),
+              notificationServiceProvider
+                  .overrideWithValue(_QaNotificationService()),
+            ],
+            child: MaterialApp(
+              theme: isDark
+                  ? FocusPathTheme.dark(useGoogleFonts: false)
+                  : FocusPathTheme.light(useGoogleFonts: false),
+              home: Scaffold(
+                body: HomeScreen(
+                  onNavigateToTab: (_) {},
+                  onOpenDailyPlan: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(HomeScreen)),
+        );
+
+        // 1. Solo (non-shared) active goal -> Buddy Banner MUST NOT appear
+        container.read(authControllerProvider.notifier).state =
+            AuthSessionState(
+          status: AuthStatus.guest,
+          account: AuthAccount.guest(),
+          appState: FocusPathAppState.empty().copyWith(
+            activeGoalId: 'g-solo',
+            goals: const [
+              GoalSummary(
+                id: 'g-solo',
+                title: 'Solo Deep Work',
+                isShared: false,
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.byType(SharedGoalBuddyBanner), findsNothing);
+        expect(find.text('STUDY BUDDIES'), findsNothing);
+
+        // 2. Active Shared Goal with Study Partner -> Buddy Banner + Mascot + both avatars appear!
+        container.read(authControllerProvider.notifier).state =
+            AuthSessionState(
+          status: AuthStatus.guest,
+          account: AuthAccount.guest(),
+          appState: FocusPathAppState.empty().copyWith(
+            profile: const UserProfileState(
+              name: 'You',
+              avatar: '🦊',
+              customAvatar: CustomAvatarConfig(accessoryIndex: 1),
+            ),
+            activeGoalId: 'g-shared',
+            goals: const [
+              GoalSummary(
+                id: 'g-shared',
+                title: 'Ace Algorithms Together',
+                isShared: true,
+                sharedWeeklyXp: 185,
+                partnerStreak: 6,
+                sharedWith: SharedPartnerInfo(
+                  id: 'friend-1',
+                  name: 'Sam Rivera',
+                  username: 'samstudy',
+                  avatar: '🦉',
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.byType(SharedGoalBuddyBanner), findsOneWidget);
+        expect(find.text('STUDY BUDDIES'), findsOneWidget);
+        expect(find.text('Ace Algorithms Together'), findsOneWidget);
+        expect(find.text('With Sam Rivera'), findsOneWidget);
+        expect(find.text('6d partner streak'), findsOneWidget);
+        expect(find.byType(FocusMascotWidget), findsOneWidget);
+        expect(find.byType(CustomAvatarRenderer), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

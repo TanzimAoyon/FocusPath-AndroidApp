@@ -398,6 +398,10 @@ void main() {
       await tester.drag(practiceScrollable.first, const Offset(0, -300));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mark completed').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Keep going'), findsOneWidget);
+      await tester.tap(find.text('Keep going'));
       await tester.pumpAndSettle();
       expect(find.text('445 XP'), findsOneWidget);
 
