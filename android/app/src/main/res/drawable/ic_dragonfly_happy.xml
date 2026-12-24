@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Sparkles -->
+    <path android:fillColor="#F5C95C" android:pathData="M18,22 L20,16 L22,22 L28,24 L22,26 L20,32 L18,26 L12,24 Z" />
+    <path android:fillColor="#F5C95C" android:pathData="M80,24 L81.6,19.5 L83.2,24 L87.7,25.6 L83.2,27.2 L81.6,31.7 L80,27.2 L75.5,25.6 Z" />
+    <!-- Iridescent Upper & Lower Wings -->
+    <path android:fillColor="#D4F5E0" android:strokeColor="#58B368" android:strokeWidth="1.6" android:pathData="M45,50 C30,36 12,38 14,48 C16,56 32,58 45,53 Z" />
+    <path android:fillColor="#D4F5E0" android:strokeColor="#58B368" android:strokeWidth="1.6" android:pathData="M55,50 C70,36 88,38 86,48 C84,56 68,58 55,53 Z" />
+    <path android:fillColor="#E9F9EE" android:strokeColor="#58B368" android:strokeWidth="1.4" android:pathData="M45,56 C33,57 20,63 23,70 C26,76 38,71 46,62 Z" />
+    <path android:fillColor="#E9F9EE" android:strokeColor="#58B368" android:strokeWidth="1.4" android:pathData="M55,56 C67,57 80,63 77,70 C74,76 62,71 54,62 Z" />
+    <!-- Striped Tail -->
+    <path android:fillColor="#277B4B" android:pathData="M45,74 A5,5 0 1,0 55,74 A5,5 0 1,0 45,74 Z" />
+    <path android:fillColor="#F5C95C" android:pathData="M46.5,82 A4,4 0 1,0 54.5,82 A4,4 0 1,0 46.5,82 Z" />
+    <path android:fillColor="#277B4B" android:pathData="M50,88.5 A3.2,3.2 0 1,0 56.4,88.5 A3.2,3.2 0 1,0 50,88.5 Z" />
+    <!-- Chibi Body & Cream Belly -->
+    <path android:fillColor="#2E7D32" android:pathData="M37,61 A13,12 0 1,0 63,61 A13,12 0 1,0 37,61 Z" />
+    <path android:fillColor="#FBFCF7" android:pathData="M42,62 A8,7.5 0 1,0 58,62 A8,7.5 0 1,0 42,62 Z" />
+    <!-- Raised Cheering Arms -->
+    <path android:strokeColor="#1B5E20" android:strokeWidth="3.2" android:strokeLineCap="round" android:pathData="M40,59 L28,50 M60,59 L72,50" />
+    <path android:fillColor="#F5C95C" android:pathData="M24.5,49 A3.5,3.5 0 1,0 31.5,49 A3.5,3.5 0 1,0 24.5,49 Z" />
+    <path android:fillColor="#F5C95C" android:pathData="M68.5,49 A3.5,3.5 0 1,0 75.5,49 A3.5,3.5 0 1,0 68.5,49 Z" />
+    <!-- Antennae -->
+    <path android:strokeColor="#1B5E20" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M42,26 Q36,14 30,13 M58,26 Q64,14 70,13" />
+    <path android:fillColor="#F5C95C" android:pathData="M27,13 A3.2,3.2 0 1,0 33.4,13 A3.2,3.2 0 1,0 27,13 Z" />
+    <path android:fillColor="#F5C95C" android:pathData="M66.6,13 A3.2,3.2 0 1,0 73,13 A3.2,3.2 0 1,0 66.6,13 Z" />
+    <!-- Chibi Head -->
+    <path android:fillColor="#58B368" android:pathData="M27,40 A23,19.5 0 1,0 73,40 A23,19.5 0 1,0 27,40 Z" />
+    <!-- Rosy Cheeks -->
+    <path android:fillColor="#88FF9E80" android:pathData="M31,46 A4.5,2.6 0 1,0 40,46 A4.5,2.6 0 1,0 31,46 Z" />
+    <path android:fillColor="#88FF9E80" android:pathData="M60,46 A4.5,2.6 0 1,0 69,46 A4.5,2.6 0 1,0 60,46 Z" />
+    <!-- Happy Curved Arc Eyes & Big Smile -->
+    <path android:strokeColor="#16281D" android:strokeWidth="3.0" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M36,41 Q41,35 46,41" />
+    <path android:strokeColor="#16281D" android:strokeWidth="3.0" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M54,41 Q59,35 64,41" />
+    <path android:strokeColor="#16281D" android:strokeWidth="2.6" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M43,47 Q50,54 57,47" />
+</vector>

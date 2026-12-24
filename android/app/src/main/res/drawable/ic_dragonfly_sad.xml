@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Drooping Soft Sage Wings -->
+    <path android:fillColor="#DCE8DF" android:strokeColor="#7A9684" android:strokeWidth="1.5" android:pathData="M45,54 C30,52 14,58 17,65 C20,71 35,67 45,59 Z" />
+    <path android:fillColor="#DCE8DF" android:strokeColor="#7A9684" android:strokeWidth="1.5" android:pathData="M55,54 C70,52 86,58 83,65 C80,71 65,67 55,59 Z" />
+    <!-- Tail -->
+    <path android:fillColor="#5F7D6A" android:pathData="M45,74 A5,5 0 1,0 55,74 A5,5 0 1,0 45,74 Z" />
+    <path android:fillColor="#B8CBBF" android:pathData="M46.5,82 A4,4 0 1,0 54.5,82 A4,4 0 1,0 46.5,82 Z" />
+    <!-- Body -->
+    <path android:fillColor="#4E7A5D" android:pathData="M37,62 A13,11.5 0 1,0 63,62 A13,11.5 0 1,0 37,62 Z" />
+    <path android:fillColor="#F2F6F3" android:pathData="M42,63 A8,7 0 1,0 58,63 A8,7 0 1,0 42,63 Z" />
+    <!-- Droopy Antennae -->
+    <path android:strokeColor="#4A6454" android:strokeWidth="2.3" android:strokeLineCap="round" android:pathData="M41,28 Q32,20 26,26 M59,28 Q68,20 74,26" />
+    <path android:fillColor="#C5D5CA" android:pathData="M23,26 A3,3 0 1,0 29,26 A3,3 0 1,0 23,26 Z" />
+    <path android:fillColor="#C5D5CA" android:pathData="M71,26 A3,3 0 1,0 77,26 A3,3 0 1,0 71,26 Z" />
+    <!-- Head -->
+    <path android:fillColor="#6FA57C" android:pathData="M27,42 A23,19.5 0 1,0 73,42 A23,19.5 0 1,0 27,42 Z" />
+    <!-- Sleepy Closed Arc Eyes & Soft Frown -->
+    <path android:strokeColor="#1E3125" android:strokeWidth="2.6" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M36,42 Q41,46.5 46,42" />
+    <path android:strokeColor="#1E3125" android:strokeWidth="2.6" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M54,42 Q59,46.5 64,42" />
+    <path android:strokeColor="#1E3125" android:strokeWidth="2.3" android:strokeLineCap="round" android:fillColor="@android:color/transparent" android:pathData="M45,51.5 Q50,48 55,51.5" />
+    <!-- Little Zzz Spark -->
+    <path android:strokeColor="#94A99B" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="@android:color/transparent" android:pathData="M74,16 L81,16 L74,23 L81,23" />
+</vector>

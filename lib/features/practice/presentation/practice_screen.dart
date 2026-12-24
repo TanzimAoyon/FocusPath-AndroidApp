@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/services/calendar_export_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/widgets/focus_celebration_sheet.dart';
 import '../../../core/widgets/focuspath_components.dart';
@@ -531,6 +532,21 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                           SnackBar(content: Text(message)),
                         );
                       },
+                      onAddToCalendar: () async {
+                        final opened = await ref
+                            .read(calendarExportServiceProvider)
+                            .exportPractice(item);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              opened
+                                  ? 'Opening Calendar with practice session...'
+                                  : 'No calendar app available on this device.',
+                            ),
+                          ),
+                        );
+                      },
                       onEdit: () => _editPractice(item, goals),
                       onDelete: () async {
                         await ref
@@ -559,6 +575,7 @@ class _PracticeSessionCard extends StatelessWidget {
     required this.onToggle,
     required this.onStart,
     required this.onRemind,
+    required this.onAddToCalendar,
     required this.onEdit,
     required this.onDelete,
   });
@@ -567,6 +584,7 @@ class _PracticeSessionCard extends StatelessWidget {
   final ValueChanged<bool> onToggle;
   final VoidCallback onStart;
   final VoidCallback onRemind;
+  final VoidCallback onAddToCalendar;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -706,6 +724,13 @@ class _PracticeSessionCard extends StatelessWidget {
                   compact: true,
                   onPressed: onRemind,
                 ),
+              FocusPathButton(
+                label: 'Add to Calendar',
+                icon: Icons.event_available_outlined,
+                variant: FocusPathButtonVariant.ghost,
+                compact: true,
+                onPressed: onAddToCalendar,
+              ),
               FocusPathButton(
                 label: 'Edit',
                 icon: Icons.edit_outlined,

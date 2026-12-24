@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +13,9 @@ import 'package:focuspath_android_app/core/network/api_client.dart';
 import 'package:focuspath_android_app/core/network/api_exception.dart';
 import 'package:focuspath_android_app/core/services/ambient_audio_service.dart';
 import 'package:focuspath_android_app/core/services/app_settings_controller.dart';
+import 'package:focuspath_android_app/core/services/calendar_export_service.dart';
 import 'package:focuspath_android_app/core/services/focus_shield_lock_service.dart';
+import 'package:focuspath_android_app/core/services/home_widget_sync_service.dart';
 import 'package:focuspath_android_app/core/services/notification_service.dart';
 import 'package:focuspath_android_app/core/services/secure_token_storage.dart';
 import 'package:focuspath_android_app/core/theme/focuspath_theme.dart';
@@ -40,6 +44,7 @@ import 'package:focuspath_android_app/features/profile/presentation/widgets/acti
 import 'package:focuspath_android_app/features/review/presentation/weekly_review_screen.dart';
 import 'package:focuspath_android_app/features/roadmap/presentation/roadmap_screen.dart';
 import 'package:focuspath_android_app/features/settings/presentation/settings_screen.dart';
+import 'package:focuspath_android_app/features/shell/presentation/main_shell_screen.dart';
 import 'package:focuspath_android_app/features/state/data/app_state_repository.dart';
 import 'package:focuspath_android_app/features/state/domain/app_state_model.dart';
 import 'package:focuspath_android_app/features/state/domain/partner_models.dart';
@@ -2068,4 +2073,464 @@ void main() {
       },
     );
   }
+
+  // =========================================================================
+  // 16. Batch 3: Home-Screen Widget 5-Mood Engine, Serialization & 3-Provider Sync
+  // =========================================================================
+  test(
+    'QA 16: Home-Screen Widget resolves all 5 dragonfly moods, shared-goal nudges, 7-day mask, and syncs all 3 Android providers',
+    () async {
+      // 1. All 5 mood states across time-of-day & completion status
+      expect(
+        FocusWidgetSnapshot.resolveMood(
+          completedToday: true,
+          streak: 5,
+          hourOfDay: 23,
+        ),
+        FocusWidgetMood.happy,
+      );
+      expect(
+        FocusWidgetSnapshot.resolveMood(
+          completedToday: false,
+          streak: 5,
+          hourOfDay: 10,
+        ),
+        FocusWidgetMood.hopeful,
+      );
+      expect(
+        FocusWidgetSnapshot.resolveMood(
+          completedToday: false,
+          streak: 5,
+          hourOfDay: 19,
+        ),
+        FocusWidgetMood.stern,
+      );
+      expect(
+        FocusWidgetSnapshot.resolveMood(
+          completedToday: false,
+          streak: 5,
+          hourOfDay: 22,
+        ),
+        FocusWidgetMood.urgent,
+      );
+      expect(
+        FocusWidgetSnapshot.resolveMood(
+          completedToday: false,
+          streak: 0,
+          hourOfDay: 23,
+        ),
+        FocusWidgetMood.sad,
+      );
+
+      // 2. Dynamic captions without partner
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.happy,
+          streak: 6,
+        ),
+        'Focus locked in! Streak safe!',
+      );
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.hopeful,
+          streak: 6,
+        ),
+        'Ready to focus?',
+      );
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.stern,
+          streak: 6,
+        ),
+        "Don't lose your 6-day streak!",
+      );
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.urgent,
+          streak: 6,
+        ),
+        'Last chance! Save your 6-day streak!',
+      );
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.sad,
+          streak: 0,
+        ),
+        'Tap to spark your streak!',
+      );
+
+      // 3. Shared Goal partner nudge override
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.stern,
+          streak: 6,
+          partnerName: 'Sam Rivera',
+        ),
+        "Don't let Sam Rivera down!",
+      );
+      expect(
+        FocusWidgetSnapshot.resolveCaption(
+          mood: FocusWidgetMood.urgent,
+          streak: 6,
+          partnerName: 'Sam Rivera',
+        ),
+        "Last chance! Don't let Sam Rivera down!",
+      );
+
+      // 4. Snapshot serialization, 7-day M-S mask, daily progress & top suggested practice
+      // 2026-12-24 is a Thursday (Mon=21, Tue=22, Wed=23, Thu=24)
+      final thursdayEvening = DateTime(2026, 12, 24, 19, 30);
+      final appState = FocusPathAppState.empty().copyWith(
+        streak: 9,
+        xp: 510,
+        activeDays: const ['2026-12-21', '2026-12-23'], // Mon (bit 0) + Wed (bit 2)
+        daily: const DailyPlanState(
+          tasks: [
+            DailyTaskItem(text: 'Draft outline', done: true),
+            DailyTaskItem(text: 'Solve 2 problems', done: false),
+          ],
+        ),
+        practices: const [
+          {
+            'id': 'p-next',
+            'title': 'Dynamic Programming Drill',
+            'duration': 35,
+            'done': false,
+            'date': '2026-12-24',
+          },
+        ],
+        activeGoalId: 'g-shared',
+        goals: const [
+          GoalSummary(
+            id: 'g-shared',
+            title: 'Master DSA',
+            isShared: true,
+            sharedWith: SharedPartnerInfo(
+              id: 'u2',
+              name: 'Sam Rivera',
+              username: 'sam',
+              avatar: '🦉',
+            ),
+          ),
+        ],
+      );
+
+      final savedEntries = <String, Object?>{};
+      final updatedProviders = <String>[];
+      final syncService = HomeWidgetSyncService(
+        saveData: (k, v) async {
+          savedEntries[k] = v;
+          return true;
+        },
+        updateProvider: (name) async {
+          updatedProviders.add(name);
+          return true;
+        },
+      );
+
+      final snapshot = await syncService.syncFromAppState(
+        appState,
+        now: thursdayEvening,
+        forceRun: true,
+      );
+
+      expect(snapshot.mood, FocusWidgetMood.stern);
+      expect(snapshot.caption, "Don't let Sam Rivera down!");
+      expect(snapshot.weekDotsMask, (1 << 0) | (1 << 2));
+      expect(snapshot.dailyProgressPct, 33); // 1 of 3 today items done (2 daily + 1 practice)
+      expect(snapshot.suggestedTitle, 'Dynamic Programming Drill');
+      expect(snapshot.suggestedMinutes, 35);
+      expect(savedEntries['fp_streak'], 9);
+      expect(savedEntries['fp_xp'], 510);
+      expect(savedEntries['fp_partner_name'], 'Sam Rivera');
+      expect(savedEntries['fp_suggested_task_id'], 'p-next');
+      expect(savedEntries['fp_suggested_task_type'], 'practice');
+      expect(
+        updatedProviders,
+        HomeWidgetSyncService.androidWidgetProviders,
+      );
+      expect(updatedProviders.length, 3);
+    },
+  );
+
+  // =========================================================================
+  // 17. Batch 3: Large Widget "Start Focus" Deep Link -> FocusShieldScreen
+  // =========================================================================
+  testWidgets(
+    'QA 17: Focus widget deep link parses URI and launches FocusShieldScreen with task & duration',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+
+      // Unit checks for URI parsing
+      expect(FocusDeepLinkPayload.tryParse(null), isNull);
+      expect(
+        FocusDeepLinkPayload.tryParse(Uri.parse('focuspath://home')),
+        isNull,
+      );
+      final parsed = FocusDeepLinkPayload.tryParse(
+        Uri.parse(
+          'focuspath://focus?title=Algorithms%20Drill&minutes=30&taskId=p1&taskType=practice',
+        ),
+      );
+      expect(parsed, isNotNull);
+      expect(parsed!.title, 'Algorithms Drill');
+      expect(parsed.durationMinutes, 30);
+      expect(parsed.linkedItemId, 'p1');
+      expect(parsed.linkedItemType, 'practice');
+
+      final deepLinkStream = StreamController<Uri?>.broadcast();
+      addTearDown(deepLinkStream.close);
+
+      final storage = _QaTokenStorage();
+      final widgetSync = HomeWidgetSyncService(
+        saveData: (_, _) async => true,
+        updateProvider: (_) async => true,
+        getInitialUri: () async => null,
+        widgetClickStream: deepLinkStream.stream,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            partnerRepositoryProvider
+                .overrideWithValue(_QaPartnerRepository(storage)),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            focusShieldLockServiceProvider
+                .overrideWithValue(_QaLockService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+            homeWidgetSyncServiceProvider.overrideWithValue(widgetSync),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const MainShellScreen(),
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MainShellScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      // Emit warm-launch widget click URI from Large Focus Dashboard's "Start Focus" button
+      deepLinkStream.add(
+        Uri.parse(
+          'focuspath://focus?title=Algorithms%20Drill&minutes=30&taskId=p1&taskType=practice',
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(FocusShieldScreen), findsOneWidget);
+      expect(find.text('Algorithms Drill'), findsOneWidget);
+      expect(find.text('30:00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // =========================================================================
+  // 18. Batch 3: Google Calendar Export Wiring on To-Do, Practice & Daily Plan
+  // =========================================================================
+  testWidgets(
+    'QA 18: Google Calendar export builds accurate events and triggers cleanly from To-Do, Practice, and Daily Plan at 360x800 (Light & Dark)',
+    (tester) async {
+      _setPhoneViewport(tester, const Size(360, 800));
+      final exportedEvents = <Event>[];
+      final calendarService = CalendarExportService(
+        addEvent: (event) async {
+          exportedEvents.add(event);
+          return true;
+        },
+      );
+
+      // 1. Unit verify event builder with explicit date/time/duration/notes
+      final explicit = calendarService.buildEvent(
+        title: 'System Design Practice',
+        dateStr: '2026-12-26',
+        timeStr: '14:30',
+        durationMinutes: 45,
+        notes: 'Sketch sharding diagram',
+        categoryLabel: 'Practice Session',
+        now: DateTime(2026, 12, 24, 10, 7),
+      );
+      expect(explicit.title, 'System Design Practice');
+      expect(explicit.startDate, DateTime(2026, 12, 26, 14, 30));
+      expect(explicit.endDate, DateTime(2026, 12, 26, 15, 15));
+      expect(explicit.description, contains('Practice Session'));
+      expect(explicit.description, contains('Sketch sharding diagram'));
+
+      // 2. To-Do screen (Light mode, 360x800) -> tap "Add to Calendar"
+      final storage = _QaTokenStorage();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            calendarExportServiceProvider.overrideWithValue(calendarService),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: const Scaffold(body: TodosScreen()),
+          ),
+        ),
+      );
+      var container = ProviderScope.containerOf(
+        tester.element(find.byType(TodosScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).createTodo(
+            title: 'Export Me To Calendar',
+            duration: 30,
+            time: '16:00',
+            notes: 'Bring notes',
+          );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Export Me To Calendar'));
+      final todoCard = find
+          .ancestor(
+            of: find.text('Export Me To Calendar'),
+            matching: find.byType(Dismissible),
+          )
+          .first;
+      final todoCalBtn = find.descendant(
+        of: todoCard,
+        matching: find.text('Add to Calendar'),
+      );
+      await _scrollTo(tester, todoCalBtn);
+      await tester.tap(todoCalBtn);
+      await tester.pumpAndSettle();
+
+      expect(exportedEvents.length, 1);
+      expect(exportedEvents.last.title, 'Export Me To Calendar');
+      expect(
+        exportedEvents.last.endDate
+            .difference(exportedEvents.last.startDate)
+            .inMinutes,
+        30,
+      );
+      expect(tester.takeException(), isNull);
+
+      // 3. Practice screen (Dark mode, 360x800) -> tap "Add to Calendar"
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            calendarExportServiceProvider.overrideWithValue(calendarService),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.dark(useGoogleFonts: false),
+            home: const Scaffold(body: PracticeScreen()),
+          ),
+        ),
+      );
+      container = ProviderScope.containerOf(
+        tester.element(find.byType(PracticeScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await container.read(authControllerProvider.notifier).createPractice(
+            title: 'Timed Essay Practice',
+            duration: 40,
+            time: '18:00',
+          );
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, find.text('Timed Essay Practice'));
+      final practiceCard = find
+          .ancestor(
+            of: find.text('Timed Essay Practice'),
+            matching: find.byType(Container),
+          )
+          .first;
+      final practiceCalBtn = find.descendant(
+        of: practiceCard,
+        matching: find.text('Add to Calendar'),
+      );
+      await _scrollTo(tester, practiceCalBtn);
+      await tester.tap(practiceCalBtn);
+      await tester.pumpAndSettle();
+
+      expect(exportedEvents.length, 2);
+      expect(exportedEvents.last.title, 'Timed Essay Practice');
+      expect(
+        exportedEvents.last.endDate
+            .difference(exportedEvents.last.startDate)
+            .inMinutes,
+        40,
+      );
+      expect(tester.takeException(), isNull);
+
+      // 4. Daily Plan screen (Dark mode, 360x800) -> tap calendar icon on daily task
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            secureTokenStorageProvider.overrideWithValue(storage),
+            notificationServiceProvider
+                .overrideWithValue(_QaNotificationService()),
+            ambientAudioServiceProvider
+                .overrideWithValue(_QaAmbientAudioService()),
+            calendarExportServiceProvider.overrideWithValue(calendarService),
+          ],
+          child: MaterialApp(
+            theme: FocusPathTheme.dark(useGoogleFonts: false),
+            home: const DailyPlanScreen(),
+          ),
+        ),
+      );
+      container = ProviderScope.containerOf(
+        tester.element(find.byType(DailyPlanScreen)),
+      );
+      await container.read(authControllerProvider.notifier).continueAsGuest();
+      await tester.pumpAndSettle();
+
+      // Guest sample state comes pre-seeded with 3 daily priorities; remove slot 0 then add our custom task
+      if (container
+              .read(authControllerProvider)
+              .appState
+              .daily
+              .tasks
+              .length >=
+          3) {
+        await container.read(authControllerProvider.notifier).removeDailyTask(0);
+      }
+      await container
+          .read(authControllerProvider.notifier)
+          .addDailyTask('Daily Deep Work Block');
+      await tester.pumpAndSettle();
+
+      final dailyRow = find
+          .ancestor(
+            of: find.text('Daily Deep Work Block'),
+            matching: find.byType(Row),
+          )
+          .first;
+      final dailyCalIcon = find.descendant(
+        of: dailyRow,
+        matching: find.byTooltip('Add to Calendar'),
+      );
+      await _scrollTo(tester, dailyCalIcon);
+      await tester.tap(dailyCalIcon);
+      await tester.pumpAndSettle();
+
+      expect(exportedEvents.length, 3);
+      expect(exportedEvents.last.title, 'Daily Deep Work Block');
+
+      // Also verify Focus Shield Timer card's Add-to-Calendar button
+      final blockCalIcon = find.byTooltip('Add focus block to Calendar');
+      await _scrollTo(tester, blockCalIcon);
+      await tester.tap(blockCalIcon);
+      await tester.pumpAndSettle();
+      expect(exportedEvents.length, 4);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

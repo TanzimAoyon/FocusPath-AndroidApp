@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Wings angled firmly -->
+    <path android:fillColor="#D4F5E0" android:strokeColor="#2E7D32" android:strokeWidth="1.6" android:pathData="M45,51 C28,42 13,44 15,52 C17,59 33,59 45,55 Z" />
+    <path android:fillColor="#D4F5E0" android:strokeColor="#2E7D32" android:strokeWidth="1.6" android:pathData="M55,51 C72,42 87,44 85,52 C83,59 67,59 55,55 Z" />
+    <path android:fillColor="#E9F9EE" android:strokeColor="#2E7D32" android:strokeWidth="1.4" android:pathData="M45,57 C34,59 22,65 25,71 C28,76 39,71 46,63 Z" />
+    <path android:fillColor="#E9F9EE" android:strokeColor="#2E7D32" android:strokeWidth="1.4" android:pathData="M55,57 C66,59 78,65 75,71 C72,76 61,71 54,63 Z" />
+    <!-- Tail -->
+    <path android:fillColor="#1B5E20" android:pathData="M45,74 A5,5 0 1,0 55,74 A5,5 0 1,0 45,74 Z" />
+    <path android:fillColor="#F59E0B" android:pathData="M46.5,82 A4,4 0 1,0 54.5,82 A4,4 0 1,0 46.5,82 Z" />
+    <!-- Body -->
+    <path android:fillColor="#277B4B" android:pathData="M37,61 A13,12 0 1,0 63,61 A13,12 0 1,0 37,61 Z" />
+    <path android:fillColor="#FBFCF7" android:pathData="M42,62 A8,7.5 0 1,0 58,62 A8,7.5 0 1,0 42,62 Z" />
+    <!-- Arms crossed / determined -->
+    <path android:strokeColor="#1B5E20" android:strokeWidth="3.0" android:strokeLineCap="round" android:pathData="M40,61 L50,64 L60,61" />
+    <!-- Antennae -->
+    <path android:strokeColor="#1B5E20" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M42,26 Q38,16 33,15 M58,26 Q62,16 67,15" />
+    <path android:fillColor="#F59E0B" android:pathData="M30,15 A3.1,3.1 0 1,0 36.2,15 A3.1,3.1 0 1,0 30,15 Z" />
+    <path android:fillColor="#F59E0B" android:pathData="M63.8,15 A3.1,3.1 0 1,0 70,15 A3.1,3.1 0 1,0 63.8,15 Z" />
+    <!-- Head -->
+    <path android:fillColor="#4DA85E" android:pathData="M27,40 A23,19.5 0 1,0 73,40 A23,19.5 0 1,0 27,40 Z" />
+    <!-- Determined Eyes & Angled Brows -->
+    <path android:fillColor="#16281D" android:pathData="M36,41.5 A4.8,4.8 0 1,0 45.6,41.5 A4.8,4.8 0 1,0 36,41.5 Z" />
+    <path android:fillColor="#16281D" android:pathData="M54.4,41.5 A4.8,4.8 0 1,0 64,41.5 A4.8,4.8 0 1,0 54.4,41.5 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38,39.8 A1.6,1.6 0 1,0 41.2,39.8 A1.6,1.6 0 1,0 38,39.8 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M56.4,39.8 A1.6,1.6 0 1,0 59.6,39.8 A1.6,1.6 0 1,0 56.4,39.8 Z" />
+    <path android:strokeColor="#16281D" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M34,34 L46,37.5 M66,34 L54,37.5" />
+    <!-- Firm flat mouth -->
+    <path android:strokeColor="#16281D" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M45,49.5 L55,49.5" />
+</vector>

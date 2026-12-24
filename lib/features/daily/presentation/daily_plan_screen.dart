@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/ambient_audio_service.dart';
+import '../../../core/services/calendar_export_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../../core/widgets/focuspath_components.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -222,6 +223,33 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                             ),
                           ),
                           IconButton(
+                            onPressed: () async {
+                              final opened = await ref
+                                  .read(calendarExportServiceProvider)
+                                  .exportDailyTask(
+                                    title: daily.tasks[i].text,
+                                    durationMinutes: blockMinutes,
+                                  );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    opened
+                                        ? 'Opening Calendar with daily task...'
+                                        : 'No calendar app available on this device.',
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: Icon(
+                              Icons.event_available_outlined,
+                              size: 18,
+                              color: fp.accentGreen,
+                            ),
+                            tooltip: 'Add to Calendar',
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          IconButton(
                             onPressed: () => ref
                                 .read(authControllerProvider.notifier)
                                 .removeDailyTask(i),
@@ -259,6 +287,38 @@ class _DailyPlanScreenState extends ConsumerState<DailyPlanScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      onPressed: () async {
+                        final taskLabel =
+                            _blockNoteController.text.trim().isNotEmpty
+                                ? _blockNoteController.text.trim()
+                                : 'Focus Shield Session';
+                        final opened = await ref
+                            .read(calendarExportServiceProvider)
+                            .exportDailyTask(
+                              title: taskLabel,
+                              durationMinutes: blockMinutes,
+                              notes: 'Energy: ${daily.energy}',
+                            );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              opened
+                                  ? 'Opening Calendar with focus block...'
+                                  : 'No calendar app available on this device.',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: Icon(
+                        Icons.event_available_outlined,
+                        size: 20,
+                        color: fp.accentGreen,
+                      ),
+                      tooltip: 'Add focus block to Calendar',
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),

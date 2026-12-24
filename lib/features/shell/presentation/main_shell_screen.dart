@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/services/home_widget_sync_service.dart';
 import '../../../core/theme/focuspath_colors.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../daily/presentation/daily_plan_screen.dart';
+import '../../focus_shield/presentation/focus_shield_screen.dart';
 import '../../goals/presentation/goals_screen.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../partners/presentation/partner_controller.dart';
@@ -35,7 +37,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
   Timer? _partnerPollTimer;
+  StreamSubscription<FocusDeepLinkPayload>? _widgetDeepLinkSub;
   bool _isForeground = true;
+  bool _isHandlingDeepLink = false;
 
   @override
   void initState() {
@@ -48,12 +52,44 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         if (_isForeground) _pollPartnersIfAuthenticated();
       },
     );
+    _initWidgetDeepLinks();
+  }
+
+  void _initWidgetDeepLinks() {
+    final widgetSync = ref.read(homeWidgetSyncServiceProvider);
+    _widgetDeepLinkSub = widgetSync.focusDeepLinks.listen((payload) {
+      unawaited(_handleFocusDeepLink(payload));
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final initial = await widgetSync.checkInitialFocusDeepLink();
+      if (initial != null && mounted) {
+        await _handleFocusDeepLink(initial);
+      }
+    });
+  }
+
+  Future<void> _handleFocusDeepLink(FocusDeepLinkPayload payload) async {
+    if (!mounted || _isHandlingDeepLink) return;
+    _isHandlingDeepLink = true;
+    try {
+      await launchFocusShield(
+        context,
+        taskTitle: payload.title,
+        durationMinutes: payload.durationMinutes,
+        linkedItemId: payload.linkedItemId,
+        linkedItemType: payload.linkedItemType,
+      );
+    } finally {
+      _isHandlingDeepLink = false;
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _partnerPollTimer?.cancel();
+    _widgetDeepLinkSub?.cancel();
     super.dispose();
   }
 
@@ -62,6 +98,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     _isForeground = state == AppLifecycleState.resumed;
     if (_isForeground) {
       _pollPartnersIfAuthenticated();
+      unawaited(ref.read(authControllerProvider.notifier).syncHomeWidgets());
     }
   }
 

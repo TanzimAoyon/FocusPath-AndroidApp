@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Urgent Exclamation Burst -->
+    <path android:fillColor="#FDE047" android:pathData="M81,12 L86,12 L84.8,26 L82.2,26 Z" />
+    <path android:fillColor="#FDE047" android:pathData="M81.2,30.5 A2.3,2.3 0 1,0 85.8,30.5 A2.3,2.3 0 1,0 81.2,30.5 Z" />
+    <!-- Fast Fluttering Wings -->
+    <path android:fillColor="#FEF3C7" android:strokeColor="#F59E0B" android:strokeWidth="1.6" android:pathData="M45,49 C28,33 11,36 13,46 C15,54 32,57 45,53 Z" />
+    <path android:fillColor="#FEF3C7" android:strokeColor="#F59E0B" android:strokeWidth="1.6" android:pathData="M55,49 C72,33 89,36 87,46 C85,54 68,57 55,53 Z" />
+    <path android:fillColor="#FDE68A" android:strokeColor="#F59E0B" android:strokeWidth="1.4" android:pathData="M45,56 C33,57 20,63 23,70 C26,75 38,70 46,62 Z" />
+    <path android:fillColor="#FDE68A" android:strokeColor="#F59E0B" android:strokeWidth="1.4" android:pathData="M55,56 C67,57 80,63 77,70 C74,75 62,70 54,62 Z" />
+    <!-- Tail -->
+    <path android:fillColor="#B91C1C" android:pathData="M45,74 A5,5 0 1,0 55,74 A5,5 0 1,0 45,74 Z" />
+    <path android:fillColor="#FDE047" android:pathData="M46.5,82 A4,4 0 1,0 54.5,82 A4,4 0 1,0 46.5,82 Z" />
+    <!-- Body -->
+    <path android:fillColor="#2E7D32" android:pathData="M37,61 A13,12 0 1,0 63,61 A13,12 0 1,0 37,61 Z" />
+    <path android:fillColor="#FFF7ED" android:pathData="M42,62 A8,7.5 0 1,0 58,62 A8,7.5 0 1,0 42,62 Z" />
+    <!-- Antennae perked straight up -->
+    <path android:strokeColor="#7F1D1D" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M42,25 L35,11 M58,25 L65,11" />
+    <path android:fillColor="#FDE047" android:pathData="M31.5,11 A3.4,3.4 0 1,0 38.3,11 A3.4,3.4 0 1,0 31.5,11 Z" />
+    <path android:fillColor="#FDE047" android:pathData="M61.7,11 A3.4,3.4 0 1,0 68.5,11 A3.4,3.4 0 1,0 61.7,11 Z" />
+    <!-- Head -->
+    <path android:fillColor="#58B368" android:pathData="M27,40 A23,19.5 0 1,0 73,40 A23,19.5 0 1,0 27,40 Z" />
+    <!-- Wide Urgent Eyes & Worried Open Mouth -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34.5,40.5 A6.2,6.2 0 1,0 46.9,40.5 A6.2,6.2 0 1,0 34.5,40.5 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M53.1,40.5 A6.2,6.2 0 1,0 65.5,40.5 A6.2,6.2 0 1,0 53.1,40.5 Z" />
+    <path android:fillColor="#16281D" android:pathData="M37.5,40.5 A3.2,3.2 0 1,0 43.9,40.5 A3.2,3.2 0 1,0 37.5,40.5 Z" />
+    <path android:fillColor="#16281D" android:pathData="M56.1,40.5 A3.2,3.2 0 1,0 62.5,40.5 A3.2,3.2 0 1,0 56.1,40.5 Z" />
+    <path android:fillColor="#16281D" android:pathData="M46.5,49.5 A3.5,3.8 0 1,0 53.5,49.5 A3.5,3.8 0 1,0 46.5,49.5 Z" />
+</vector>

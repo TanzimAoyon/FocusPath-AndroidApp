@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_small_label">Focus Streak (Small)</string>
+    <string name="widget_small_description">Compact chibi dragonfly streak badge with dynamic daily mood.</string>
+
+    <string name="widget_medium_label">Daily Companion (Medium)</string>
+    <string name="widget_medium_description">Chibi dragonfly companion with daily progress, streak badge, and partner nudges.</string>
+
+    <string name="widget_large_label">Focus Dashboard (Large)</string>
+    <string name="widget_large_description">Full FocusPath dashboard with streak, XP, 7-day tracker, and one-tap Start Focus.</string>
+</resources>

@@ -8,6 +8,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/services/ambient_audio_service.dart';
 import '../../../core/services/app_settings_controller.dart';
 import '../../../core/services/focus_shield_lock_service.dart';
+import '../../../core/services/home_widget_sync_service.dart';
 import '../../../core/services/local_state_storage.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/secure_token_storage.dart';
@@ -112,6 +113,10 @@ final focusShieldLockServiceProvider = Provider<FocusShieldLockService>(
   (ref) => const FocusShieldLockService(),
 );
 
+final homeWidgetSyncServiceProvider = Provider<HomeWidgetSyncService>(
+  (ref) => HomeWidgetSyncService(),
+);
+
 final ambientAudioServiceProvider = Provider<AmbientAudioService>((ref) {
   final service = AmbientAudioService();
   ref.onDispose(() {
@@ -161,6 +166,8 @@ class AuthController extends Notifier<AuthSessionState> {
   AiRepository get _aiRepository => ref.read(aiRepositoryProvider);
   NotificationService get _notifications =>
       ref.read(notificationServiceProvider);
+  HomeWidgetSyncService get _homeWidgetSync =>
+      ref.read(homeWidgetSyncServiceProvider);
 
   String _makeId(String prefix) {
     final ts = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
@@ -197,6 +204,7 @@ class AuthController extends Notifier<AuthSessionState> {
           clearError: true,
           clearInfo: true,
         );
+        unawaited(syncHomeWidgets());
         return;
       }
 
@@ -306,6 +314,7 @@ class AuthController extends Notifier<AuthSessionState> {
       clearError: true,
       clearInfo: true,
     );
+    unawaited(syncHomeWidgets());
   }
 
   Future<void> refreshRemoteState() async {
@@ -333,6 +342,7 @@ class AuthController extends Notifier<AuthSessionState> {
         appState: resolved,
         isSyncingState: false,
       );
+      unawaited(syncHomeWidgets());
     } on ApiException catch (error) {
       state = state.copyWith(
         isSyncingState: false,
@@ -367,6 +377,13 @@ class AuthController extends Notifier<AuthSessionState> {
       appState: FocusPathAppState.empty(),
       infoMessage: signOutNote ?? 'You have signed out.',
     );
+    unawaited(syncHomeWidgets());
+  }
+
+  /// Pushes the latest FocusPath snapshot (streak, XP, 7-day dots, daily progress,
+  /// active shared-goal buddy, and next suggested task) to all 3 Android home-screen widgets.
+  Future<FocusWidgetSnapshot> syncHomeWidgets({DateTime? now}) {
+    return _homeWidgetSync.syncFromAppState(state.appState, now: now);
   }
 
   /// True when the user has already logged a streak-qualifying action today.
@@ -1669,6 +1686,7 @@ class AuthController extends Notifier<AuthSessionState> {
     state = state.copyWith(appState: nextState);
 
     unawaited(syncSmartDailyStreakReminder());
+    unawaited(syncHomeWidgets());
 
     final account = state.account;
     if (account == null) return;
@@ -1730,6 +1748,7 @@ class AuthController extends Notifier<AuthSessionState> {
       clearError: true,
       clearInfo: true,
     );
+    unawaited(syncHomeWidgets());
 
     try {
       final remote = await _stateRepository.fetchRemoteState();
@@ -1753,6 +1772,7 @@ class AuthController extends Notifier<AuthSessionState> {
           appState: hydrated,
           isSyncingState: false,
         );
+        unawaited(syncHomeWidgets());
       }
     } catch (_) {
       if (state.account?.userId == account.userId &&
