@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +35,22 @@ class FocusPathApp extends ConsumerWidget {
       themeMode: themeMode,
       theme: FocusPathTheme.light(useGoogleFonts: useGoogleFonts),
       darkTheme: FocusPathTheme.dark(useGoogleFonts: useGoogleFonts),
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final overlayStyle = (isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: showSplash
           ? SplashScreen(
               nextScreenBuilder: (_) => const _AuthGate(),

@@ -1,4 +1,4 @@
-package com.example.focuspath_android_app.widget
+package com.reveriesoft.focuspath.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context

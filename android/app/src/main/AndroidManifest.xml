@@ -87,7 +87,7 @@
             android:name=".widget.FocusWidgetMoodRefreshReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.example.focuspath_android_app.ACTION_WIDGET_MOOD_REFRESH" />
+                <action android:name="com.reveriesoft.focuspath.ACTION_WIDGET_MOOD_REFRESH" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />

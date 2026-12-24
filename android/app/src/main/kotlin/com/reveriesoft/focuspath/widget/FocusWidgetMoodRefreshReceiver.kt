@@ -1,4 +1,4 @@
-package com.example.focuspath_android_app.widget
+package com.reveriesoft.focuspath.widget
 
 import android.content.BroadcastReceiver
 import android.content.Context

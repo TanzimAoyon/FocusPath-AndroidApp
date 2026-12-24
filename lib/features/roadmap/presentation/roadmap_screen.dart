@@ -32,7 +32,12 @@ class RoadmapScreen extends ConsumerWidget {
         title: const Text('Focus Roadmap'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           if (appState.goals.length > 1) ...[
             SizedBox(

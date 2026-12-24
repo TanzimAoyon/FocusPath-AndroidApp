@@ -45,7 +45,12 @@ class WeeklyReviewScreen extends ConsumerWidget {
         title: const Text('Weekly Review'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           const FocusPathHeroBanner(
             eyebrow: 'WEEKLY PERFORMANCE',

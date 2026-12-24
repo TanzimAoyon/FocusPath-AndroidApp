@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -561,16 +562,23 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
                 ? 'Notification permission off'
                 : 'Wakelock timer active');
 
-    return Theme(
-      data: FocusPathTheme.focusShieldDark(useGoogleFonts: false),
-      child: PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_strictLockActive && !_finishing) {
-            unawaited(_confirmAbandonSession());
-          }
-        },
-        child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Theme(
+        data: FocusPathTheme.focusShieldDark(useGoogleFonts: false),
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !_strictLockActive && !_finishing) {
+              unawaited(_confirmAbandonSession());
+            }
+          },
+          child: Scaffold(
           backgroundColor: FocusPathColors.focusShieldCanvas,
           body: SafeArea(
             child: LayoutBuilder(
@@ -1084,6 +1092,7 @@ class _FocusShieldScreenState extends ConsumerState<FocusShieldScreen>
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -332,9 +332,9 @@ class HomeWidgetSyncService {
         _customWidgetClickStream = widgetClickStream;
 
   static const List<String> androidWidgetProviders = <String>[
-    'com.example.focuspath_android_app.widget.FocusStreakSmallWidgetProvider',
-    'com.example.focuspath_android_app.widget.DailyCompanionMediumWidgetProvider',
-    'com.example.focuspath_android_app.widget.FocusDashboardLargeWidgetProvider',
+    'com.reveriesoft.focuspath.widget.FocusStreakSmallWidgetProvider',
+    'com.reveriesoft.focuspath.widget.DailyCompanionMediumWidgetProvider',
+    'com.reveriesoft.focuspath.widget.FocusDashboardLargeWidgetProvider',
   ];
 
   final WidgetSaveFn _saveData;

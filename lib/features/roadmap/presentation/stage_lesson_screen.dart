@@ -105,7 +105,7 @@ class _StageLessonScreenState extends ConsumerState<StageLessonScreen> {
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('Practice')),
-          body: const PracticeScreen(),
+          body: const SafeArea(top: false, child: PracticeScreen()),
         ),
       ),
     );
@@ -121,7 +121,7 @@ class _StageLessonScreenState extends ConsumerState<StageLessonScreen> {
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('To-Do')),
-          body: const TodosScreen(),
+          body: const SafeArea(top: false, child: TodosScreen()),
         ),
       ),
     );
@@ -338,7 +338,12 @@ class _StageLessonScreenState extends ConsumerState<StageLessonScreen> {
         title: Text('Stage ${widget.stageIndex + 1} of 7'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           FocusPathHeroBanner(
             eyebrow:

@@ -1,4 +1,4 @@
-package com.example.focuspath_android_app
+package com.reveriesoft.focuspath
 
 import android.app.ActivityManager
 import android.content.Context

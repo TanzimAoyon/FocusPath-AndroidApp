@@ -2308,6 +2308,9 @@ void main() {
         HomeWidgetSyncService.androidWidgetProviders,
       );
       expect(updatedProviders.length, 3);
+      for (final provider in updatedProviders) {
+        expect(provider, startsWith('com.reveriesoft.focuspath.widget.'));
+      }
     },
   );
 

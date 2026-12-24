@@ -1,4 +1,4 @@
-package com.example.focuspath_android_app.widget
+package com.reveriesoft.focuspath.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -12,8 +12,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
-import com.example.focuspath_android_app.MainActivity
-import com.example.focuspath_android_app.R
+import com.reveriesoft.focuspath.MainActivity
+import com.reveriesoft.focuspath.R
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import java.text.SimpleDateFormat
@@ -46,7 +46,7 @@ data class FocusWidgetState(
 )
 
 object FocusWidgetRenderer {
-    const val ACTION_MOOD_REFRESH = "com.example.focuspath_android_app.ACTION_WIDGET_MOOD_REFRESH"
+    const val ACTION_MOOD_REFRESH = "com.reveriesoft.focuspath.ACTION_WIDGET_MOOD_REFRESH"
     private const val MOOD_ALARM_REQUEST_CODE = 44081
 
     private const val KEY_STREAK = "fp_streak"
