@@ -3092,17 +3092,49 @@ void main() {
       expect(find.text('FocusPath'), findsOneWidget);
       expect(find.text('By ReverieSoft'), findsOneWidget);
 
-      // Still on splash midway (~900ms)
+      // Verify bold high-contrast "By ReverieSoft" styling
+      final creditText = tester.widget<Text>(find.text('By ReverieSoft'));
+      expect(creditText.style?.fontWeight, FontWeight.w700);
+      expect(creditText.style?.fontSize, greaterThanOrEqualTo(14));
+
+      // Still on splash during 250ms post-frame settle + animation midway (~1150ms total)
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(SplashScreen), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 900));
       expect(find.byType(SplashScreen), findsOneWidget);
 
-      // Complete 1.9s animation + switcher fade -> automatically lands on minimalist AuthScreen
+      // Complete remaining animation + parallel init + route fade -> lands on minimalist AuthScreen
       await tester.pump(const Duration(milliseconds: 1100));
       await tester.pumpAndSettle();
       expect(find.byType(SplashScreen), findsNothing);
       expect(find.text('Focus deeply. Grow steadily.'), findsOneWidget);
       expect(find.widgetWithText(ElevatedButton, 'Log In'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      // 1b. Verify Future.wait waits for BOTH 250ms+1900ms animation AND slow initialization before routing
+      final initCompleter = Completer<void>();
+      var readyFired = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          child: MaterialApp(
+            theme: FocusPathTheme.light(useGoogleFonts: false),
+            home: SplashScreen(
+              duration: const Duration(milliseconds: 1900),
+              startDelay: const Duration(milliseconds: 250),
+              initializerOverride: () => initCompleter.future,
+              onReady: () => readyFired = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(); // triggers addPostFrameCallback
+      await tester.pump(const Duration(milliseconds: 250)); // delay finishes, starts _controller.forward()
+      await tester.pump(const Duration(milliseconds: 2000)); // animation completes
+      expect(readyFired, isFalse); // Animation done, still waiting on init!
+      initCompleter.complete();
+      await tester.pump();
+      expect(readyFired, isTrue); // Both finished -> ready immediately!
 
       // 2. Active Supabase/auth session -> plays SplashScreen then routes directly to MainShellScreen (Home)
       final authStorage = _QaTokenStorage();
@@ -3145,6 +3177,7 @@ void main() {
       expect(find.byType(SplashScreen), findsOneWidget);
       expect(find.text('By ReverieSoft'), findsOneWidget);
 
+      await tester.pump(const Duration(milliseconds: 250));
       await tester.pump(const Duration(milliseconds: 2000));
       await tester.pumpAndSettle();
       expect(find.byType(SplashScreen), findsNothing);

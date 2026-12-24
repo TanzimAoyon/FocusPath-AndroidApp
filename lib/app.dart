@@ -2,13 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/services/app_settings_controller.dart';
+import 'core/theme/focuspath_colors.dart';
 import 'core/theme/focuspath_theme.dart';
 import 'features/auth/presentation/auth_controller.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/shell/presentation/main_shell_screen.dart';
 import 'features/splash/presentation/splash_screen.dart';
 
-class FocusPathApp extends ConsumerStatefulWidget {
+class FocusPathApp extends ConsumerWidget {
   const FocusPathApp({
     super.key,
     this.useGoogleFonts = true,
@@ -19,55 +20,49 @@ class FocusPathApp extends ConsumerStatefulWidget {
   final bool showSplash;
 
   @override
-  ConsumerState<FocusPathApp> createState() => _FocusPathAppState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(
+      appSettingsProvider.select((s) => s.themeMode),
+    );
 
-class _FocusPathAppState extends ConsumerState<FocusPathApp> {
-  late bool _splashComplete;
-
-  @override
-  void initState() {
-    super.initState();
-    _splashComplete = !widget.showSplash;
-  }
-
-  void _onSplashComplete() {
-    if (!mounted || _splashComplete) return;
-    setState(() => _splashComplete = true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final authState = ref.watch(authControllerProvider);
-    final settings = ref.watch(appSettingsProvider);
-
-    final Widget home;
-    if (!_splashComplete || authState.status == AuthStatus.restoring) {
-      home = SplashScreen(
-        key: const ValueKey<String>('focuspath_splash'),
-        onAnimationComplete: _onSplashComplete,
-      );
-    } else if (authState.status == AuthStatus.authenticated ||
-        authState.status == AuthStatus.guest) {
-      home = const MainShellScreen(
-        key: ValueKey<String>('focuspath_main_shell'),
-      );
-    } else {
-      home = const AuthScreen(
-        key: ValueKey<String>('focuspath_auth'),
-      );
-    }
-
+    // SplashScreen is the actual initial `home` widget in MaterialApp.
+    // No auth listener or router can redirect away until SplashScreen finishes
+    // BOTH its animation AND app/Supabase initialization via Future.wait.
     return MaterialApp(
       title: 'FocusPath',
       debugShowCheckedModeBanner: false,
-      themeMode: settings.themeMode,
-      theme: FocusPathTheme.light(useGoogleFonts: widget.useGoogleFonts),
-      darkTheme: FocusPathTheme.dark(useGoogleFonts: widget.useGoogleFonts),
-      home: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 280),
-        child: home,
-      ),
+      themeMode: themeMode,
+      theme: FocusPathTheme.light(useGoogleFonts: useGoogleFonts),
+      darkTheme: FocusPathTheme.dark(useGoogleFonts: useGoogleFonts),
+      home: showSplash
+          ? SplashScreen(
+              nextScreenBuilder: (_) => const _AuthGate(),
+            )
+          : const _AuthGate(),
     );
+  }
+}
+
+class _AuthGate extends ConsumerWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(
+      authControllerProvider.select((s) => s.status),
+    );
+
+    if (status == AuthStatus.restoring) {
+      return Scaffold(
+        backgroundColor: context.fp.softCanvas,
+        body: const SizedBox.shrink(),
+      );
+    }
+
+    if (status == AuthStatus.authenticated || status == AuthStatus.guest) {
+      return const MainShellScreen();
+    }
+
+    return const AuthScreen();
   }
 }

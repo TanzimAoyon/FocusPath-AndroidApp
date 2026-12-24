@@ -151,12 +151,22 @@ final authControllerProvider =
 
 class AuthController extends Notifier<AuthSessionState> {
   Future<void> _syncQueue = Future<void>.value();
+  Future<void>? _restoreFuture;
   final _random = Random();
 
   @override
   AuthSessionState build() {
-    Future.microtask(restoreSession);
+    Future.microtask(ensureSessionRestored);
     return AuthSessionState.initial();
+  }
+
+  /// Ensures session restoration runs once and returns the shared in-flight Future
+  /// so `SplashScreen` can await it in parallel with the launch animation via `Future.wait`.
+  Future<void> ensureSessionRestored() {
+    if (state.status != AuthStatus.restoring) return Future<void>.value();
+    return _restoreFuture ??= restoreSession().whenComplete(() {
+      _restoreFuture = null;
+    });
   }
 
   SecureTokenStorage get _tokenStorage => ref.read(secureTokenStorageProvider);

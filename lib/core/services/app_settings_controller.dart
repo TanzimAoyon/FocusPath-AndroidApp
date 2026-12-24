@@ -113,11 +113,18 @@ class AppSettingsController extends Notifier<AppSettingsState> {
   }
 
   bool _hydrated = false;
+  Future<void>? _hydrationFuture;
 
-  Future<void> _hydrateIfNeeded() async {
-    if (_hydrated) return;
-    _hydrated = true;
+  Future<void> ensureHydrated() => _hydrateIfNeeded();
+
+  Future<void> _hydrateIfNeeded() {
+    if (_hydrated) return Future<void>.value();
+    return _hydrationFuture ??= _runHydration();
+  }
+
+  Future<void> _runHydration() async {
     final loaded = await AppSettingsState.loadFromPrefs();
+    _hydrated = true;
     // Preserve any mutation made before async hydration finished.
     if (state.themeMode == const AppSettingsState().themeMode &&
         loaded.themeMode != state.themeMode) {
